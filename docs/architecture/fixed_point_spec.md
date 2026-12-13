@@ -109,3 +109,42 @@ Applied once per `48,000 Hz` sample tick (`tick_48k`) to `gain_a`, `gain_b`, `ma
    - `out_q23 = sat_q23(rne_shift_s64(master_q10_38, 15), clip_q23)`  (`Q1.23`)
    - `out_q15 = sat_q15(rne_shift_s32(out_q23, 8), clip_q15)`  (`Q1.15`)
 6. `clip_out = clip_q23 | clip_q15` (sticky/latched or per-channel pulse as exposed by status).
+
+---
+
+## 7. Phase 3B Pillar A: 3-Band DJ Isolator EQ + Bass Kill + Resonant LPF/HPF Filter (`fs = 48,000 Hz`)
+
+Applied per deck (`Deck A` and `Deck B`, stereo `L/R`) cleanly ahead of `mixer_core`:
+
+### 7.1 Number Formats & Signed Noise Shaping
+- **Internal Audio Datapath:** `Q1.23` (`int32_t` / `logic signed [23:0]`, range $[-2^{23}, 2^{23}-1]$).
+- **Biquad Coefficients:** `Q2.30` (`int32_t` / `logic signed [31:0]`, unity $= 2^{30} = 1073741824$, range $[-2.0, 2 - 2^{-30}]$). Denominator feedback coefficients are stored negated as `-a1` and `-a2` so all 5 DF1 taps use uniform signed multiplication and addition.
+- **DF1 Biquad with 1st-Order Error-Feedback Noise Shaping:**
+  For each biquad section with state `(x1, x2, y1, y2)` in `Q1.23` and 31-bit signed error residual `err` ($[-2^{29}, +2^{29}]$, initialized `0`):
+  1. `acc = int64_t(b0)*x0 + int64_t(b1)*x1 + int64_t(b2)*x2 + int64_t(neg_a1)*y1 + int64_t(neg_a2)*y2 + int64_t(err)` (`Q4.53`, fits inside 58 bits).
+  2. `y_rnd = rne_shift_s64(acc, 30)`
+  3. `y_q23 = sat_q23(y_rnd, clip)`
+  4. `err_next = clip ? 0 : (acc - (int64_t(y_q23) << 30))` (signed 31-bit truncation/rounding residual in $[-2^{29}, +2^{29}]$ fed back on the next sample; zeroed on clip to prevent limit-cycle windup).
+  5. Shift delay line: `x2 = x1; x1 = x0; y2 = y1; y1 = y_q23; err = err_next`.
+
+### 7.2 3-Band Parallel Linkwitz-Riley (LR2) Isolator (`250 Hz` / `2500 Hz`) + Bass Kill
+- Five fixed `Q2.30` bilinear-transform biquads per channel (`B0..B4`), using true 2nd-order Linkwitz-Riley (`LR2`, $Q = 0.5$, $12\text{ dB/oct}$) with inverted `-HP` sections so unity summation is exact all-pass (`0.000 dB` flat):
+  - `B0`: `LP_250Hz(x_in)` (LR2 $Q = 0.5$, $f_c = 250\text{ Hz}$)
+  - `B1`: `-HP_250Hz(x_in)` (LR2 $Q = 0.5$, negated transfer so `B0 + B1 = AP1(250 Hz)` is flat all-pass) -> `mid_high`
+  - `B2`: `AP_2500Hz(B0)` (phase-compensating 1st-order all-pass $\frac{p + z^{-1}}{1 + p z^{-1}}$ at $2500\text{ Hz}$) -> **`low`**
+  - `B3`: `LP_2500Hz(mid_high)` (LR2 $Q = 0.5$, $f_c = 2500\text{ Hz}$) -> **`mid`**
+  - `B4`: `-HP_2500Hz(mid_high)` (LR2 $Q = 0.5$, $f_c = 2500\text{ Hz}$) -> **`high`**
+- **Control Smoothing (`SHIFT_K = 6`):** `eq_low`, `eq_mid`, `eq_high` (`UQ1.15`, `0x0000` = `-inf` full kill, `0x8000` = `0 dB`, `0xFFFF` = `+6.02 dB`) and `filter_pos` (`{pos_6b, 10'd0}` in `UQ0.16`, reset `32 << 10 = 0x8000`) use `param_smoother`.
+- **Bass Kill & Band Recombination:**
+  - `eff_low = bass_kill ? 0 : s_eq_low`
+  - `eq_sum = int64_t(low)*eff_low + int64_t(mid)*s_eq_mid + int64_t(high)*s_eq_high` (`Q10.38`)
+  - `eq_q23 = eq_bypass ? x_in : sat_q23(rne_shift_s64(eq_sum, 15), clip_eq)`
+
+### 7.3 Resonant LPF / HPF DJ Filter (`B5`)
+- **Sweep Map (`pos_idx = s_filter_pos >> 10` in `[0..63]`):**
+  - `0..30`: Log-spaced 2nd-order RBJ Low-Pass Filter ($80\text{ Hz} \to 18,000\text{ Hz}$)
+  - `31..32`: Exact unity bypass (`b0 = 2^30`, `b1 = b2 = neg_a1 = neg_a2 = 0`)
+  - `33..63`: Log-spaced 2nd-order RBJ High-Pass Filter ($40\text{ Hz} \to 12,000\text{ Hz}$)
+- **Resonance (`res_idx` in `[0..3]`):** $Q \in \{0.7071,\; 1.4142,\; 2.5,\; 4.0\}$ (`256` total `Q2.30` coefficient entries).
+- **Output Stage:** `y_filt = B5(eq_q23)` -> `out_q15 = sat_q15(rne_shift_s32(y_filt, 8), clip_out)`, feeding directly into `mixer_core`.
+

@@ -1,3 +1,4 @@
+#include "tangdeck_ref/dj_eq_filter.hpp"
 #include "tangdeck_ref/fixed_point.hpp"
 #include "tangdeck_ref/mixer_core.hpp"
 
@@ -19,7 +20,8 @@ void print_usage() {
               << "  tangdeck_ref_cli xfade-sweep [--step <s_u16>]\n"
               << "  tangdeck_ref_cli process-pcm --in <in.bin> --out <out.bin> "
                  "[--gain-a <u16>] [--gain-b <u16>] [--master <u16>] [--xfade <u16>] [--snap] [--shift <k>]\n"
-              << "  tangdeck_ref_cli process-sweep --in <in.bin> --ctrl <ctrl.bin> --out <out.bin> [--snap] [--shift <k>]\n";
+              << "  tangdeck_ref_cli process-sweep --in <in.bin> --ctrl <ctrl.bin> --out <out.bin> [--snap] [--shift <k>]\n"
+              << "  tangdeck_ref_cli process-dsp --in <in.bin> --out <out.bin> [--ctrl <dsp_ctrl.bin>] [--snap] ...\n";
 }
 
 uint16_t parse_u16(const std::string& s) {
@@ -283,6 +285,140 @@ int cmd_process_sweep(int argc, char** argv) {
     return 0;
 }
 
+int cmd_process_dsp(int argc, char** argv) {
+    std::string in_path;
+    std::string ctrl_path;
+    std::string out_path;
+    bool snap = false;
+    unsigned shift_k = 6;
+    MixerControls mix{};
+    DeckDspControls da_c{};
+    DeckDspControls db_c{};
+
+    for (int i = 2; i < argc; ++i) {
+        std::string a = argv[i];
+        if (a == "--in" && i + 1 < argc) in_path = argv[++i];
+        else if (a == "--ctrl" && i + 1 < argc) ctrl_path = argv[++i];
+        else if (a == "--out" && i + 1 < argc) out_path = argv[++i];
+        else if (a == "--shift" && i + 1 < argc) shift_k = parse_uint(argv[++i]);
+        else if (a == "--snap") snap = true;
+        else if (a == "--gain-a" && i + 1 < argc) mix.gain_a = parse_u16(argv[++i]);
+        else if (a == "--gain-b" && i + 1 < argc) mix.gain_b = parse_u16(argv[++i]);
+        else if (a == "--master" && i + 1 < argc) mix.master_gain = parse_u16(argv[++i]);
+        else if (a == "--xfade" && i + 1 < argc) mix.xfade_pos = parse_u16(argv[++i]);
+        else if (a == "--xfade-linear") mix.xfade_linear = true;
+        else if (a == "--a-low" && i + 1 < argc) da_c.eq_low = parse_u16(argv[++i]);
+        else if (a == "--a-mid" && i + 1 < argc) da_c.eq_mid = parse_u16(argv[++i]);
+        else if (a == "--a-high" && i + 1 < argc) da_c.eq_high = parse_u16(argv[++i]);
+        else if (a == "--a-fpos" && i + 1 < argc) da_c.filter_pos = static_cast<uint8_t>(parse_uint(argv[++i]) & 0x3FU);
+        else if (a == "--a-fres" && i + 1 < argc) da_c.filter_res = static_cast<uint8_t>(parse_uint(argv[++i]) & 0x03U);
+        else if (a == "--a-bass-kill") da_c.bass_kill = true;
+        else if (a == "--a-eq-bypass") da_c.eq_bypass = true;
+        else if (a == "--b-low" && i + 1 < argc) db_c.eq_low = parse_u16(argv[++i]);
+        else if (a == "--b-mid" && i + 1 < argc) db_c.eq_mid = parse_u16(argv[++i]);
+        else if (a == "--b-high" && i + 1 < argc) db_c.eq_high = parse_u16(argv[++i]);
+        else if (a == "--b-fpos" && i + 1 < argc) db_c.filter_pos = static_cast<uint8_t>(parse_uint(argv[++i]) & 0x3FU);
+        else if (a == "--b-fres" && i + 1 < argc) db_c.filter_res = static_cast<uint8_t>(parse_uint(argv[++i]) & 0x03U);
+        else if (a == "--b-bass-kill") db_c.bass_kill = true;
+        else if (a == "--b-eq-bypass") db_c.eq_bypass = true;
+        else {
+            std::cerr << "Unknown argument: " << a << "\n";
+            return 2;
+        }
+    }
+
+    if (in_path.empty() || out_path.empty()) {
+        std::cerr << "--in and --out are required\n";
+        return 2;
+    }
+
+    std::ifstream ifs(in_path, std::ios::binary | std::ios::ate);
+    if (!ifs) {
+        std::cerr << "Cannot open input: " << in_path << "\n";
+        return 1;
+    }
+    const std::streamsize in_sz = ifs.tellg();
+    ifs.seekg(0);
+    if (in_sz < 0 || (in_sz % 8) != 0) {
+        std::cerr << "Input byte size must be a multiple of 8 bytes\n";
+        return 1;
+    }
+    const size_t n_frames = static_cast<size_t>(in_sz / 8);
+    std::vector<int16_t> in_buf(n_frames * 4U);
+    if (n_frames > 0) {
+        ifs.read(reinterpret_cast<char*>(in_buf.data()), in_sz);
+    }
+
+    // Optional per-frame schedule: 15 uint16 values (30 bytes) per frame
+    std::vector<uint16_t> sched;
+    if (!ctrl_path.empty()) {
+        std::ifstream cfs(ctrl_path, std::ios::binary | std::ios::ate);
+        if (!cfs) {
+            std::cerr << "Cannot open ctrl: " << ctrl_path << "\n";
+            return 1;
+        }
+        const std::streamsize c_sz = cfs.tellg();
+        cfs.seekg(0);
+        if (c_sz != static_cast<std::streamsize>(n_frames * 30U)) {
+            std::cerr << "DSP ctrl schedule must be n_frames * 30 bytes\n";
+            return 1;
+        }
+        sched.resize(n_frames * 15U);
+        if (n_frames > 0) {
+            cfs.read(reinterpret_cast<char*>(sched.data()), c_sz);
+        }
+    }
+
+    auto parse_rec = [](const uint16_t* r, MixerControls& m, DeckDspControls& a, DeckDspControls& b) {
+        m = MixerControls{r[0], r[1], r[2], r[3], (r[4] & 1U) != 0};
+        a = DeckDspControls{r[5], r[6], r[7], static_cast<uint8_t>(r[8] & 0x3FU), static_cast<uint8_t>((r[8] >> 8) & 0x03U), (r[9] & 1U) != 0, (r[9] & 2U) != 0};
+        b = DeckDspControls{r[10], r[11], r[12], static_cast<uint8_t>(r[13] & 0x3FU), static_cast<uint8_t>((r[13] >> 8) & 0x03U), (r[14] & 1U) != 0, (r[14] & 2U) != 0};
+    };
+
+    Phase3bPipeline pipe(shift_k);
+    if (!sched.empty() && n_frames > 0) {
+        parse_rec(sched.data(), mix, da_c, db_c);
+        pipe.reset(da_c, db_c, mix);
+    } else if (snap) {
+        pipe.reset(da_c, db_c, mix);
+    } else {
+        pipe.reset();
+        pipe.set_mixer(mix, false);
+        pipe.set_deck_a(da_c, false);
+        pipe.set_deck_b(db_c, false);
+    }
+
+    std::vector<int16_t> out_buf(n_frames * 2U);
+    for (size_t f = 0; f < n_frames; ++f) {
+        if (!sched.empty()) {
+            parse_rec(&sched[f * 15U], mix, da_c, db_c);
+            pipe.set_mixer(mix, snap);
+            pipe.set_deck_a(da_c, snap);
+            pipe.set_deck_b(db_c, snap);
+        }
+        const StereoQ15 da{in_buf[f * 4U + 0U], in_buf[f * 4U + 1U]};
+        const StereoQ15 db{in_buf[f * 4U + 2U], in_buf[f * 4U + 3U]};
+        const MixerOutput y = pipe.process_sample(da, db, snap);
+        out_buf[f * 2U + 0U] = y.master_q15.l;
+        out_buf[f * 2U + 1U] = y.master_q15.r;
+    }
+
+    std::ofstream ofs(out_path, std::ios::binary);
+    if (!ofs) {
+        std::cerr << "Cannot open output: " << out_path << "\n";
+        return 1;
+    }
+    if (!out_buf.empty()) {
+        ofs.write(reinterpret_cast<const char*>(out_buf.data()),
+                  static_cast<std::streamsize>(out_buf.size() * sizeof(int16_t)));
+    }
+
+    std::cout << "{\"frames\":" << n_frames
+              << ",\"clip_l\":" << pipe.clip_count_l()
+              << ",\"clip_r\":" << pipe.clip_count_r() << "}\n";
+    return 0;
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -296,6 +432,7 @@ int main(int argc, char** argv) {
     if (cmd == "xfade-sweep") return cmd_xfade_sweep(argc, argv);
     if (cmd == "process-pcm") return cmd_process_pcm(argc, argv);
     if (cmd == "process-sweep") return cmd_process_sweep(argc, argv);
+    if (cmd == "process-dsp") return cmd_process_dsp(argc, argv);
 
     print_usage();
     return 2;

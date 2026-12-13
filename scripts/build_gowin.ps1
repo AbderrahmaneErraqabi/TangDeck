@@ -1,6 +1,6 @@
 param(
-    [ValidateSet(0, 1, 2)]
-    [int]$Phase = 0,
+    [ValidateSet("0", "1", "2", "3a_bench", "3a", "3b")]
+    [string]$Phase = "0",
     [ValidateSet("All", "A", "B")]
     [string]$Config = "All"
 )
@@ -50,7 +50,7 @@ function Invoke-GowinBuild {
     }
 }
 
-if ($Phase -eq 0) {
+if ($Phase -eq "0") {
     $Tcl0 = Join-Path $Root "scripts\build_phase0_gowin.tcl"
     $targets = if ($Config -eq "All") { @("B", "A") } else { @($Config) }
     foreach ($t in $targets) {
@@ -62,12 +62,24 @@ if ($Phase -eq 0) {
             Invoke-GowinBuild -WorkDir (Join-Path $Root "artifacts\gowin_phase0_27m") -TclScript $Tcl0 -TclArgs @($Root, "CFG_27M")
         }
     }
-} elseif ($Phase -eq 1) {
+} elseif ($Phase -eq "1") {
     $Tcl1 = Join-Path $Root "scripts\build_phase1_gowin.tcl"
     Write-Host "=== GOWIN PHASE 1 (72.000 MHz rPLL + mixer_core) ==="
     Invoke-GowinBuild -WorkDir (Join-Path $Root "artifacts\gowin_phase1_72m") -TclScript $Tcl1 -TclArgs @($Root)
-} else {
+} elseif ($Phase -eq "2") {
     $Tcl2 = Join-Path $Root "scripts\build_phase2_gowin.tcl"
     Write-Host "=== GOWIN PHASE 2 (72.000 MHz rPLL + uart_proto_v1 + mixer_core) ==="
     Invoke-GowinBuild -WorkDir (Join-Path $Root "artifacts\gowin_phase2_72m") -TclScript $Tcl2 -TclArgs @($Root)
+} elseif ($Phase -eq "3a_bench") {
+    $Tcl3b = Join-Path $Root "scripts\build_phase3a_bench.tcl"
+    Write-Host "=== GOWIN PHASE 3A BENCH (72.000 MHz rPLL + stream_bench_engine) ==="
+    Invoke-GowinBuild -WorkDir (Join-Path $Root "artifacts\gowin_phase3a_bench_72m") -TclScript $Tcl3b -TclArgs @($Root)
+} elseif ($Phase -eq "3a") {
+    $Tcl3a = Join-Path $Root "scripts\build_phase3a_gowin.tcl"
+    Write-Host "=== GOWIN PHASE 3A LIVE STREAMING ==="
+    Invoke-GowinBuild -WorkDir (Join-Path $Root "artifacts\gowin_phase3a_72m") -TclScript $Tcl3a -TclArgs @($Root)
+} else {
+    $Tcl3p = Join-Path $Root "scripts\build_phase3b_gowin.tcl"
+    Write-Host "=== GOWIN PHASE 3B PILLAR A ==="
+    Invoke-GowinBuild -WorkDir (Join-Path $Root "artifacts\gowin_phase3b_72m") -TclScript $Tcl3p -TclArgs @($Root)
 }

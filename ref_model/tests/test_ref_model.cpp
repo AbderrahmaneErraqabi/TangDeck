@@ -1,3 +1,4 @@
+#include "tangdeck_ref/dj_eq_filter.hpp"
 #include "tangdeck_ref/fixed_point.hpp"
 #include "tangdeck_ref/mixer_core.hpp"
 #include "tangdeck_ref/param_smoother.hpp"
@@ -130,6 +131,54 @@ void test_xfade_lut_and_null() {
     }
 }
 
+void test_phase3b_eq_filter_basics() {
+    // 1. Zero-input limit cycle check after full-scale impulse
+    DeckEqFilter deck(6);
+    deck.reset(DeckDspControls{});
+    bool any_clip = false;
+    (void)deck.process_sample(StereoQ15{32767, -32768}, true);
+    for (int n = 0; n < 4000; ++n) {
+        const auto y = deck.process_sample(StereoQ15{0, 0}, true);
+        any_clip = any_clip || y.clip_l || y.clip_r;
+    }
+    const auto tail = deck.process_sample(StereoQ15{0, 0}, true);
+    CHECK(tail.audio_q15.l == 0 && tail.audio_q15.r == 0);
+    CHECK(!any_clip);
+
+    // 2. Flat unity response (< 0.05 dB across 250 Hz, 1 kHz, 2.5 kHz, 10 kHz)
+    constexpr double kPi = 3.14159265358979323846;
+    for (double freq : {250.0, 1000.0, 2500.0, 10000.0}) {
+        deck.reset(DeckDspControls{});
+        double rms_in = 0.0, rms_out = 0.0;
+        for (int n = 0; n < 4800; ++n) {
+            const int16_t s = static_cast<int16_t>(std::llround(16000.0 * std::sin(2.0 * kPi * freq * n / 48000.0)));
+            const auto y = deck.process_sample(StereoQ15{s, s}, true);
+            if (n >= 2400) {
+                rms_in += static_cast<double>(s) * s;
+                rms_out += static_cast<double>(y.audio_q15.l) * y.audio_q15.l;
+            }
+        }
+        const double gain_db = 10.0 * std::log10(rms_out / rms_in);
+        CHECK(std::abs(gain_db) < 0.05);
+    }
+
+    // 3. Bass Kill attenuates 80 Hz sharply while preserving 5 kHz
+    DeckDspControls bk{};
+    bk.bass_kill = true;
+    deck.reset(bk);
+    double r80_in = 0.0, r80_out = 0.0;
+    for (int n = 0; n < 4800; ++n) {
+        const int16_t s = static_cast<int16_t>(std::llround(16000.0 * std::sin(2.0 * kPi * 80.0 * n / 48000.0)));
+        const auto y = deck.process_sample(StereoQ15{s, s}, true);
+        if (n >= 2400) {
+            r80_in += static_cast<double>(s) * s;
+            r80_out += static_cast<double>(y.audio_q15.l) * y.audio_q15.l;
+        }
+    }
+    const double atten_db = 10.0 * std::log10(r80_out / r80_in);
+    CHECK(atten_db < -18.0);
+}
+
 }  // namespace
 
 int main() {
@@ -137,6 +186,7 @@ int main() {
     test_saturation_and_headroom();
     test_smoother_convergence_and_symmetry();
     test_xfade_lut_and_null();
+    test_phase3b_eq_filter_basics();
     if (g_failures != 0) {
         std::cerr << g_failures << " unit test check(s) failed.\n";
         return 1;

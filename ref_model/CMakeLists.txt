@@ -7,6 +7,7 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 
 add_library(tangdeck_ref STATIC
     src/tangdeck_ref.cpp
+    src/dj_eq_filter.cpp
 )
 
 target_include_directories(tangdeck_ref
