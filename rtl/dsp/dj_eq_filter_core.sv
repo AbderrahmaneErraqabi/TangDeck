@@ -1,6 +1,6 @@
 // Per-Deck 3-Band LR2 Isolator EQ (250 Hz / 2500 Hz) + Bass Kill + Resonant LPF/HPF Filter
-// Time-multiplexed over 1 shared pipelined 25x32 signed multiplier (2 DSP slices), ~244 cycles/frame
-// (< 3.4 us @ 72 MHz vs. 20.8 us 48 kHz sample period), bit-exact to C++20 Phase3bPipeline.
+// Time-multiplexed over 1 shared pipelined 25x32 signed multiplier (2 DSP slices), ~272 cycles/frame
+// (< 3.8 us @ 72 MHz vs. 20.8 us 48 kHz sample period), bit-exact to C++20 Phase3bPipeline.
 `timescale 1ns/1ps
 
 module dj_eq_filter_core #(
@@ -169,17 +169,21 @@ module dj_eq_filter_core #(
     logic signed [23:0] band_low_q23, band_mid_q23, band_high_q23, eq_out_q23;
     logic signed [31:0] c_b0, c_b1, c_b2, c_na1, c_na2;
 
-    // Shared 25x32 signed multiplier + 60-bit accumulator
-    logic signed [24:0] mul_a;
-    logic signed [31:0] mul_b;
+    // Shared 25x32 signed multiplier (registered inputs + registered product) + 60-bit accumulator
+    logic signed [24:0] mul_a, mul_a_reg;
+    logic signed [31:0] mul_b, mul_b_reg;
     logic signed [56:0] mul_p;
     logic signed [59:0] acc;
 
     always_ff @(posedge clk or negedge rst_n) begin
         if (!rst_n) begin
-            mul_p <= 57'sd0;
+            mul_a_reg <= 25'sd0;
+            mul_b_reg <= 32'sd0;
+            mul_p     <= 57'sd0;
         end else begin
-            mul_p <= mul_a * mul_b;
+            mul_a_reg <= mul_a;
+            mul_b_reg <= mul_b;
+            mul_p     <= mul_a_reg * mul_b_reg;
         end
     end
 
@@ -247,7 +251,7 @@ module dj_eq_filter_core #(
         if (state == ST_CLEAR) begin
             ram_addr  = clr_cnt;
             ram_wr_en = 1'b1;
-        end else if ((state == ST_BQ) && (step_cnt == 4'd7)) begin
+        end else if ((state == ST_BQ) && (step_cnt == 4'd8)) begin
             ram_wr_en = 1'b1;
             wr_x1     = cur_x0;
             wr_x2     = cur_x1;
@@ -422,12 +426,17 @@ module dj_eq_filter_core #(
                             step_cnt <= 4'd2;
                         end
 
-                        4'd2, 4'd3, 4'd4, 4'd5, 4'd6: begin
+                        4'd2: begin
+                            // Cycle 2: mul_a_reg/mul_b_reg latch tap 0 -> wait 1 cycle for mul_p
+                            step_cnt <= 4'd3;
+                        end
+
+                        4'd3, 4'd4, 4'd5, 4'd6, 4'd7: begin
                             acc      <= acc + {{3{mul_p[56]}}, mul_p};
                             step_cnt <= step_cnt + 4'd1;
                         end
 
-                        4'd7: begin
+                        4'd8: begin
                             // Commit biquad output + write updated RAM state
                             if (bq_clip) begin
                                 ch_clip <= 1'b1;
@@ -481,11 +490,12 @@ module dj_eq_filter_core #(
                 ST_EQ: begin
                     case (step_cnt)
                         4'd0: step_cnt <= 4'd1;
-                        4'd1, 4'd2, 4'd3: begin
+                        4'd1: step_cnt <= 4'd2;
+                        4'd2, 4'd3, 4'd4: begin
                             acc      <= acc + {{3{mul_p[56]}}, mul_p};
                             step_cnt <= step_cnt + 4'd1;
                         end
-                        4'd4: begin
+                        4'd5: begin
                             eq_out_q23 <= eq_sat24;
                             if (eq_clip) begin
                                 ch_clip <= 1'b1;

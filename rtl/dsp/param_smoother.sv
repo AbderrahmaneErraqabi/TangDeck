@@ -13,27 +13,27 @@ module param_smoother #(
     output logic [15:0] cur_val,
     output logic [15:0] next_val
 );
-    logic signed [16:0] diff;
-    logic [15:0]        abs_diff;
-    logic [15:0]        mag;
-    logic [15:0]        step_mag;
-    logic [15:0]        stepped_val;
+    logic [15:0] diff_up, diff_dn;
+    logic [15:0] mag_up, mag_dn;
+    logic [15:0] step_up, step_dn;
+    logic [15:0] val_up, val_dn;
+    logic [15:0] stepped_val;
+    logic        is_lt, is_eq;
 
     always_comb begin
-        diff     = $signed({1'b0, target_val}) - $signed({1'b0, cur_val});
-        abs_diff = (diff < 17'sd0) ? (cur_val - target_val) : (target_val - cur_val);
-        mag      = abs_diff >> SHIFT_K;
-        step_mag = (abs_diff == 16'd0) ? 16'd0 : ((mag == 16'd0) ? 16'd1 : mag);
+        is_eq   = (target_val == cur_val);
+        is_lt   = (target_val < cur_val);
+        diff_up = target_val - cur_val;
+        diff_dn = cur_val - target_val;
+        mag_up  = diff_up >> SHIFT_K;
+        mag_dn  = diff_dn >> SHIFT_K;
+        step_up = (mag_up == 16'd0) ? 16'd1 : mag_up;
+        step_dn = (mag_dn == 16'd0) ? 16'd1 : mag_dn;
+        val_up  = cur_val + step_up;
+        val_dn  = cur_val - step_dn;
 
-        if (diff > 17'sd0) begin
-            stepped_val = cur_val + step_mag;
-        end else if (diff < 17'sd0) begin
-            stepped_val = cur_val - step_mag;
-        end else begin
-            stepped_val = cur_val;
-        end
-
-        next_val = snap_en ? target_val : stepped_val;
+        stepped_val = is_eq ? cur_val : (is_lt ? val_dn : val_up);
+        next_val    = snap_en ? target_val : stepped_val;
     end
 
     always_ff @(posedge clk or negedge rst_n) begin
