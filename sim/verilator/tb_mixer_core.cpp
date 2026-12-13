@@ -53,6 +53,7 @@ public:
         dut_->rst_n = 0;
         dut_->in_valid = 0;
         dut_->snap_smoothers = 0;
+        dut_->ctrl_snap_now = 0;
         dut_->deck_a_l_q15 = 0;
         dut_->deck_a_r_q15 = 0;
         dut_->deck_b_l_q15 = 0;

@@ -132,6 +132,7 @@ int cmd_process_pcm(int argc, char** argv) {
         else if (a == "--xfade" && i + 1 < argc) ctrl.xfade_pos = parse_u16(argv[++i]);
         else if (a == "--shift" && i + 1 < argc) shift_k = parse_uint(argv[++i]);
         else if (a == "--snap") snap = true;
+        else if (a == "--xfade-linear") ctrl.xfade_linear = true;
         else {
             std::cerr << "Unknown argument: " << a << "\n";
             return 2;
@@ -199,6 +200,7 @@ int cmd_process_sweep(int argc, char** argv) {
     std::string ctrl_path;
     std::string out_path;
     bool snap = false;
+    bool xfade_linear = false;
     unsigned shift_k = 6;
 
     for (int i = 2; i < argc; ++i) {
@@ -208,6 +210,7 @@ int cmd_process_sweep(int argc, char** argv) {
         else if (a == "--out" && i + 1 < argc) out_path = argv[++i];
         else if (a == "--shift" && i + 1 < argc) shift_k = parse_uint(argv[++i]);
         else if (a == "--snap") snap = true;
+        else if (a == "--xfade-linear") xfade_linear = true;
         else {
             std::cerr << "Unknown argument: " << a << "\n";
             return 2;
@@ -244,7 +247,7 @@ int cmd_process_sweep(int argc, char** argv) {
 
     MixerCore mixer(shift_k);
     if (n_frames > 0) {
-        mixer.reset(MixerControls{ctrl_buf[0], ctrl_buf[1], ctrl_buf[2], ctrl_buf[3]});
+        mixer.reset(MixerControls{ctrl_buf[0], ctrl_buf[1], ctrl_buf[2], ctrl_buf[3], xfade_linear});
     }
 
     std::vector<int16_t> out_buf(n_frames * 2U);
@@ -254,6 +257,7 @@ int cmd_process_sweep(int argc, char** argv) {
             ctrl_buf[f * 4U + 1U],
             ctrl_buf[f * 4U + 2U],
             ctrl_buf[f * 4U + 3U],
+            xfade_linear,
         };
         mixer.set_controls(c, snap);
         const StereoQ15 da{in_buf[f * 4U + 0U], in_buf[f * 4U + 1U]};

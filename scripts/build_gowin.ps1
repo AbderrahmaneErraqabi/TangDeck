@@ -1,5 +1,5 @@
 param(
-    [ValidateSet(0, 1)]
+    [ValidateSet(0, 1, 2)]
     [int]$Phase = 0,
     [ValidateSet("All", "A", "B")]
     [string]$Config = "All"
@@ -62,8 +62,12 @@ if ($Phase -eq 0) {
             Invoke-GowinBuild -WorkDir (Join-Path $Root "artifacts\gowin_phase0_27m") -TclScript $Tcl0 -TclArgs @($Root, "CFG_27M")
         }
     }
-} else {
+} elseif ($Phase -eq 1) {
     $Tcl1 = Join-Path $Root "scripts\build_phase1_gowin.tcl"
     Write-Host "=== GOWIN PHASE 1 (72.000 MHz rPLL + mixer_core) ==="
     Invoke-GowinBuild -WorkDir (Join-Path $Root "artifacts\gowin_phase1_72m") -TclScript $Tcl1 -TclArgs @($Root)
+} else {
+    $Tcl2 = Join-Path $Root "scripts\build_phase2_gowin.tcl"
+    Write-Host "=== GOWIN PHASE 2 (72.000 MHz rPLL + uart_proto_v1 + mixer_core) ==="
+    Invoke-GowinBuild -WorkDir (Join-Path $Root "artifacts\gowin_phase2_72m") -TclScript $Tcl2 -TclArgs @($Root)
 }

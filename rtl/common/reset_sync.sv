@@ -8,7 +8,9 @@ module reset_sync #(
     input  logic async_rst_n,
     output logic rst_sync_n
 );
+    /* verilator lint_off SYNCASYNCNET */
     logic [STAGES-1:0] sync_pipe;
+    /* verilator lint_on SYNCASYNCNET */
 
     always_ff @(posedge clk or negedge async_rst_n) begin
         if (!async_rst_n) begin

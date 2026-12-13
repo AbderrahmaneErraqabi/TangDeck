@@ -99,6 +99,7 @@ module tangdeck_phase1_sta_wrap (
         .in_valid          (stim_sr[131]),
         .in_ready          (in_ready),
         .snap_smoothers    (stim_sr[130]),
+        .ctrl_snap_now     (1'b0),
         .deck_a_l_q15      ($signed(stim_sr[15:0])),
         .deck_a_r_q15      ($signed(stim_sr[31:16])),
         .deck_b_l_q15      ($signed(stim_sr[47:32])),
