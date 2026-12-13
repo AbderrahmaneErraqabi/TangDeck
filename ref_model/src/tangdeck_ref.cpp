@@ -20,9 +20,17 @@ uint16_t ParamSmoother::step() noexcept {
     return cur_;
 }
 
-XfadeGains eval_xfade_lut(uint16_t pos_uq0_16) noexcept {
+XfadeGains eval_xfade_lut(uint16_t pos_uq0_16, bool linear) noexcept {
     if (pos_uq0_16 == 0xFFFFU) {
-        return XfadeGains{kXfadeLutA[256], kXfadeLutB[256]};
+        return XfadeGains{0U, 32768U};
+    }
+    if (linear) {
+        const uint32_t gb = rne_shift_u32(static_cast<uint32_t>(pos_uq0_16), 1U);
+        const uint32_t ga = 32768U - gb;
+        return XfadeGains{
+            static_cast<uint16_t>(ga),
+            static_cast<uint16_t>(gb),
+        };
     }
     const uint32_t idx = static_cast<uint32_t>(pos_uq0_16) >> 8U;
     const int32_t frac = static_cast<int32_t>(pos_uq0_16 & 0xFFU);
@@ -52,11 +60,13 @@ void MixerCore::reset(const MixerControls& init) noexcept {
     sm_gain_b_.reset(init.gain_b);
     sm_master_.reset(init.master_gain);
     sm_xfade_.reset(init.xfade_pos);
+    xfade_linear_ = init.xfade_linear;
     clip_count_l_ = 0;
     clip_count_r_ = 0;
 }
 
 void MixerCore::set_controls(const MixerControls& ctrl, bool snap) noexcept {
+    xfade_linear_ = ctrl.xfade_linear;
     if (snap) {
         sm_gain_a_.snap(ctrl.gain_a);
         sm_gain_b_.snap(ctrl.gain_b);
@@ -83,6 +93,7 @@ MixerControls MixerCore::smoothed_controls() const noexcept {
         sm_gain_b_.value(),
         sm_master_.value(),
         sm_xfade_.value(),
+        xfade_linear_,
     };
 }
 
@@ -123,7 +134,7 @@ MixerOutput MixerCore::process_sample(StereoQ15 deck_a, StereoQ15 deck_b, bool s
     const uint16_t s_master = snap_smoothers ? sm_master_.value() : sm_master_.step();
     const uint16_t s_xfade  = snap_smoothers ? sm_xfade_.value()  : sm_xfade_.step();
 
-    const XfadeGains xg = eval_xfade_lut(s_xfade);
+    const XfadeGains xg = eval_xfade_lut(s_xfade, xfade_linear_);
     const uint32_t eff_a = std::min<uint32_t>(
         65535U, rne_shift_u32(static_cast<uint32_t>(s_gain_a) * static_cast<uint32_t>(xg.gain_a), 15U));
     const uint32_t eff_b = std::min<uint32_t>(

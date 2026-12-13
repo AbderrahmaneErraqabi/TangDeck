@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import math
 import struct
+import threading
 import time
 from dataclasses import dataclass
 from typing import Protocol, runtime_checkable
@@ -216,8 +217,8 @@ class TangDeckClient:
         if frame[4] != CMD_SET_MODE or frame[5] != 0x00 or frame[6] != arg0:
             raise TangDeckProtocolError(f"SET_MODE failed: frame={frame.hex()}")
 
-    def echo_roundtrip(self, payload: bytes, chunk_size: int = 256) -> tuple[bytes, list[float]]:
-        """Send payload in bounded chunks (<=512B FPGA FIFO) and return (rx_bytes, chunk_rtts_ms)."""
+    def echo_roundtrip(self, payload: bytes, chunk_size: int = 64) -> tuple[bytes, list[float]]:
+        """Send payload in bounded chunks (<=64B BL616 USB-UART buffer) and return (rx_bytes, chunk_rtts_ms)."""
         if self.idle_gap_s > 0:
             time.sleep(self.idle_gap_s)
         self.ser.reset_input_buffer()
@@ -238,37 +239,88 @@ class TangDeckClient:
         self,
         baud: int,
         total_bytes: int = 65536,
-        chunk_size: int = 256,
+        chunk_size: int = 64,
         clk_hz: int = 72_000_000,
+        inter_chunk_s: float | None = None,
     ) -> dict[str, float | int | bool]:
         """Switch to baud, run PRBS-31 chunked echo test, and collect throughput/error/latency metrics."""
         ticks, err_pct = self.set_baud(baud, clk_hz=clk_hz)
         self.clear_errors()
         tx_data = prbs31_bytes(total_bytes)
 
-        rx_out = bytearray()
+        # Measure per-chunk round-trip latency on 32 chunks
         rtts_ms: list[float] = []
+        if isinstance(self.ser, serial.Serial):
+            probe = tx_data[: min(len(tx_data), chunk_size * 16)]
+            rx_probe, rtts_ms = self.echo_roundtrip(probe, chunk_size=chunk_size)
+            if rx_probe != probe:
+                raise TangDeckProtocolError(f"RTT probe mismatch at {baud} baud")
+
+        rx_out = bytearray()
         dropped_bytes = 0
 
         if self.idle_gap_s > 0:
             time.sleep(self.idle_gap_s)
         self.ser.reset_input_buffer()
 
-        t_start = time.perf_counter()
-        for offset in range(0, total_bytes, chunk_size):
-            chunk = tx_data[offset : offset + chunk_size]
-            t0 = time.perf_counter()
-            self.ser.write(chunk)
+        if isinstance(self.ser, serial.Serial):
+            # Paced full-duplex streaming with concurrent reader thread to respect BL616 64B USB-UART buffer
+            if inter_chunk_s is None:
+                wire_s = (chunk_size * 10.0) / float(baud)
+                inter_chunk_s = max(0.0022, wire_s * 1.2)
+
+            stop_flag = False
+            read_err: list[Exception] = []
+
+            def _reader() -> None:
+                try:
+                    while not stop_flag or self.ser.in_waiting > 0:
+                        avail = self.ser.in_waiting
+                        data = self.ser.read(avail if avail > 0 else 1)
+                        if data:
+                            rx_out.extend(data)
+                except Exception as exc:  # pragma: no cover
+                    read_err.append(exc)
+
+            old_timeout = self.ser.timeout
+            self.ser.timeout = 0.05
+            reader_thread = threading.Thread(target=_reader, daemon=True)
+            reader_thread.start()
+
+            t_start = time.perf_counter()
+            for offset in range(0, total_bytes, chunk_size):
+                chunk = tx_data[offset : offset + chunk_size]
+                self.ser.write(chunk)
+                deadline = time.perf_counter() + inter_chunk_s
+                while time.perf_counter() < deadline:
+                    pass
             self.ser.flush()
-            try:
-                rx_chunk = self._read_exact(len(chunk))
-                t1 = time.perf_counter()
-                rx_out.extend(rx_chunk)
-                rtts_ms.append((t1 - t0) * 1000.0)
-            except TangDeckProtocolError:
-                dropped_bytes += len(chunk)
-                break
-        t_end = time.perf_counter()
+
+            drain_deadline = time.perf_counter() + 1.5
+            while len(rx_out) < total_bytes and time.perf_counter() < drain_deadline:
+                time.sleep(0.01)
+            t_end = time.perf_counter()
+            stop_flag = True
+            reader_thread.join(timeout=1.0)
+            self.ser.timeout = old_timeout
+            if read_err:
+                raise read_err[0]
+        else:
+            t_start = time.perf_counter()
+            for offset in range(0, total_bytes, chunk_size):
+                chunk = tx_data[offset : offset + chunk_size]
+                t0 = time.perf_counter()
+                self.ser.write(chunk)
+                self.ser.flush()
+                try:
+                    rx_chunk = self._read_exact(len(chunk))
+                    t1 = time.perf_counter()
+                    rx_out.extend(rx_chunk)
+                    rtts_ms.append((t1 - t0) * 1000.0)
+                except TangDeckProtocolError:
+                    dropped_bytes += len(chunk)
+                    break
+            t_end = time.perf_counter()
 
         byte_errors = 0
         bit_errors = 0
@@ -287,7 +339,6 @@ class TangDeckClient:
         p50_ms = float(np.percentile(rtts_ms, 50)) if rtts_ms else math.nan
         p95_ms = float(np.percentile(rtts_ms, 95)) if rtts_ms else math.nan
 
-        # Query FPGA counters after transfer
         ping_after = self.ping()
 
         return {

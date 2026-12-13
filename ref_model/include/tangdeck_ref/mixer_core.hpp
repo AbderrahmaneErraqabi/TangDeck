@@ -17,6 +17,7 @@ struct MixerControls {
     uint16_t gain_b = 0x8000;       // UQ1.15
     uint16_t master_gain = 0x8000;  // UQ1.15
     uint16_t xfade_pos = 0x8000;    // UQ0.16 (0x8000 = center)
+    bool xfade_linear = false;      // false = equal-power LUT, true = linear curve
 };
 
 struct MixerOutput {
@@ -50,6 +51,7 @@ private:
     ParamSmoother sm_gain_b_;
     ParamSmoother sm_master_;
     ParamSmoother sm_xfade_;
+    bool xfade_linear_ = false;
     uint64_t clip_count_l_ = 0;
     uint64_t clip_count_r_ = 0;
 };

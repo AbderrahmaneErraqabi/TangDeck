@@ -10,13 +10,14 @@ module param_smoother #(
     input  logic        tick_en,
     input  logic        snap_en,
     input  logic [15:0] target_val,
-    output logic [15:0] cur_val
+    output logic [15:0] cur_val,
+    output logic [15:0] next_val
 );
     logic signed [16:0] diff;
     logic [15:0]        abs_diff;
     logic [15:0]        mag;
     logic [15:0]        step_mag;
-    logic [15:0]        next_val;
+    logic [15:0]        stepped_val;
 
     always_comb begin
         diff     = $signed({1'b0, target_val}) - $signed({1'b0, cur_val});
@@ -25,20 +26,20 @@ module param_smoother #(
         step_mag = (abs_diff == 16'd0) ? 16'd0 : ((mag == 16'd0) ? 16'd1 : mag);
 
         if (diff > 17'sd0) begin
-            next_val = cur_val + step_mag;
+            stepped_val = cur_val + step_mag;
         end else if (diff < 17'sd0) begin
-            next_val = cur_val - step_mag;
+            stepped_val = cur_val - step_mag;
         end else begin
-            next_val = cur_val;
+            stepped_val = cur_val;
         end
+
+        next_val = snap_en ? target_val : stepped_val;
     end
 
     always_ff @(posedge clk or negedge rst_n) begin
         if (!rst_n) begin
             cur_val <= INIT_VAL;
-        end else if (snap_en) begin
-            cur_val <= target_val;
-        end else if (tick_en) begin
+        end else if (snap_en || tick_en) begin
             cur_val <= next_val;
         end
     end

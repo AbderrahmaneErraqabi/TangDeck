@@ -1,0 +1,69 @@
+param(
+    [ValidateSet(0, 1)]
+    [int]$Phase = 0,
+    [ValidateSet("All", "A", "B")]
+    [string]$Config = "All"
+)
+
+$ErrorActionPreference = "Stop"
+$Root = Split-Path -Parent $PSScriptRoot
+$GwSh = "C:\Gowin\Gowin_V1.9.11.03_Education_x64\IDE\bin\gw_sh.exe"
+$PyExe = Join-Path $Root "host\python\.venv\Scripts\python.exe"
+$ParserPy = Join-Path $Root "scripts\parse_gowin_reports.py"
+
+if (-not (Test-Path -LiteralPath $GwSh)) {
+    throw "Gowin gw_sh.exe not found at $GwSh"
+}
+
+function Invoke-GowinBuild {
+    param(
+        [string]$WorkDir,
+        [string]$TclScript,
+        [string[]]$TclArgs
+    )
+    if (Test-Path -LiteralPath $WorkDir) {
+        Remove-Item -Recurse -Force -LiteralPath $WorkDir
+    }
+    New-Item -ItemType Directory -Force -Path $WorkDir | Out-Null
+
+    Push-Location $WorkDir
+    try {
+        $prevPref = $ErrorActionPreference
+        $ErrorActionPreference = "Continue"
+        $out = & $GwSh $TclScript @TclArgs 2>&1
+        $code = $LASTEXITCODE
+        $ErrorActionPreference = $prevPref
+        $logPath = Join-Path $WorkDir "gw_sh.log"
+        $out | ForEach-Object { "$_" } | Set-Content -Path $logPath -Encoding UTF8
+        if ($code -ne 0) {
+            $out | Select-Object -Last 40 | ForEach-Object { Write-Host $_ }
+            throw "gw_sh failed ($code) in $WorkDir"
+        }
+    } finally {
+        Pop-Location
+    }
+
+    $implDir = Join-Path $WorkDir "impl"
+    if (Test-Path -LiteralPath $ParserPy) {
+        & $PyExe $ParserPy $implDir
+        if ($LASTEXITCODE -ne 0) { throw "parse_gowin_reports.py failed" }
+    }
+}
+
+if ($Phase -eq 0) {
+    $Tcl0 = Join-Path $Root "scripts\build_phase0_gowin.tcl"
+    $targets = if ($Config -eq "All") { @("B", "A") } else { @($Config) }
+    foreach ($t in $targets) {
+        if ($t -eq "B") {
+            Write-Host "=== GOWIN PHASE 0 CONFIG B (72.000 MHz rPLL) ==="
+            Invoke-GowinBuild -WorkDir (Join-Path $Root "artifacts\gowin_phase0_72m") -TclScript $Tcl0 -TclArgs @($Root, "CFG_72M")
+        } else {
+            Write-Host "=== GOWIN PHASE 0 CONFIG A (27.000 MHz) ==="
+            Invoke-GowinBuild -WorkDir (Join-Path $Root "artifacts\gowin_phase0_27m") -TclScript $Tcl0 -TclArgs @($Root, "CFG_27M")
+        }
+    }
+} else {
+    $Tcl1 = Join-Path $Root "scripts\build_phase1_gowin.tcl"
+    Write-Host "=== GOWIN PHASE 1 (72.000 MHz rPLL + mixer_core) ==="
+    Invoke-GowinBuild -WorkDir (Join-Path $Root "artifacts\gowin_phase1_72m") -TclScript $Tcl1 -TclArgs @($Root)
+}

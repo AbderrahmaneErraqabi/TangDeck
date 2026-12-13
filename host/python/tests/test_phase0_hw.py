@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import subprocess
 import sys
 from pathlib import Path
 
@@ -36,8 +37,24 @@ def hw_client() -> TangDeckClient:
     port = _detect_tang_port()
     if not port:
         pytest.skip("No Tang Nano 20K COM port detected. Set TANGDECK_PORT=COMx or connect USB-C data cable.")
-    client = TangDeckClient.open(port, baudrate=115200, timeout=1.5)
+    client = TangDeckClient.open(port, baudrate=115200, timeout=0.8)
+    # Resync if a prior test left the FPGA at another baud rate
+    synced = False
+    for probe_baud in (115200, 3000000, 2000000, 1500000, 921600):
+        client.ser.baudrate = probe_baud
+        try:
+            client.ping()
+            synced = True
+            break
+        except Exception:
+            continue
+    if synced and client.ser.baudrate != 115200:
+        client.set_baud(115200, clk_hz=72_000_000)
     yield client
+    try:
+        client.set_baud(115200, clk_hz=72_000_000)
+    except Exception:
+        pass
     client.close()
 
 
@@ -52,7 +69,7 @@ def test_hw_byte_sweep_and_ping(hw_client: TangDeckClient) -> None:
     assert info.framing_err_cnt == 0
 
     sweep = bytes(range(256))
-    rx, _ = hw_client.echo_roundtrip(sweep, chunk_size=256)
+    rx, _ = hw_client.echo_roundtrip(sweep, chunk_size=64)
     assert rx == sweep
 
     info_after = hw_client.ping()
@@ -77,11 +94,12 @@ def test_hw_bl616_baud_ceiling_discovery(hw_client: TangDeckClient) -> None:
             res = hw_client.benchmark_baud(
                 baud=baud,
                 total_bytes=total_bytes,
-                chunk_size=256,
+                chunk_size=64,
                 clk_hz=clk_hz,
             )
         except Exception as exc:
             results.append({"baud": baud, "passed": False, "error": str(exc)})
+            # Restore FPGA to highest passing baud if possible (note: if 4M switched FPGA, caller re-flashes)
             break
 
         results.append(res)
@@ -91,10 +109,36 @@ def test_hw_bl616_baud_ceiling_discovery(hw_client: TangDeckClient) -> None:
 
     soak_result = None
     if highest_passing_baud is not None:
+        try:
+            hw_client.ser.baudrate = highest_passing_baud
+            hw_client.ping()
+        except Exception:
+            # Failed upper-baud candidate left FPGA at unreachable rate; reload volatile SRAM to reset to 115200
+            prog_ps1 = Path(__file__).resolve().parents[3] / "scripts" / "program_sram_gowin.ps1"
+            fs_path = (
+                Path(__file__).resolve().parents[3]
+                / "artifacts"
+                / "gowin_phase0_72m"
+                / "impl"
+                / "pnr"
+                / "tangdeck_phase0_72m.fs"
+            )
+            if prog_ps1.exists() and fs_path.exists():
+                hw_client.close()
+                subprocess.run(
+                    ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(prog_ps1), "-Bitstream", str(fs_path)],
+                    check=True,
+                )
+                hw_client.ser = type(hw_client.ser)(
+                    port=hw_client.ser.port,
+                    baudrate=115200,
+                    timeout=hw_client.ser.timeout,
+                    write_timeout=hw_client.ser.write_timeout,
+                )
         soak_result = hw_client.benchmark_baud(
             baud=highest_passing_baud,
             total_bytes=262144,
-            chunk_size=256,
+            chunk_size=64,
             clk_hz=clk_hz,
         )
 
