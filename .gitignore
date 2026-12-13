@@ -1,0 +1,29 @@
+# Build, simulation, and tool artifacts
+artifacts/
+tools/
+
+# Python virtual environment and caches
+host/python/.venv/
+__pycache__/
+*.py[cod]
+*.pyo
+.pytest_cache/
+
+# Simulation waveforms and logs
+*.vcd
+*.fst
+*.lxt2
+*.ghw
+*.log
+
+# Bitstreams and PnR outputs
+*.fs
+*.bin
+*.posp
+*.routed.json
+*.pnr.json
+*.synth.json
+
+# Gowin EDA project/impl files if generated
+impl/
+*.gprj.user
