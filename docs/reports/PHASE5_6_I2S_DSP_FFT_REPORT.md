@@ -33,7 +33,7 @@ Verified in [tang_nano_20k_phase5_6.cst](file:///c:/Users/abder/Personal%20proje
 | **Header J5 Pin 12** | **Pin `29`** (`IOB14[A]`) | `LVCMOS33`, `DRIVE=8` | `i2s_bck` | **`BCK`** | Bit Clock (`3.073661 MHz`, `64 * LRCK`) |
 | **Header J5 Pin 13** | **Pin `30`** (`IOB14[B]`) | `LVCMOS33`, `DRIVE=8` | `i2s_data` | **`DIN`** (`DATA`) | 24-bit Philips I2S PCM; set `i2s_swap_bck_data=1` via `CMD_SET_AUDIO_CFG` if DAC silkscreen swaps `BCK`/`DIN` |
 | **Header J5 Pin 14** | **Pin `31`** (`IOB18[A]`) | `LVCMOS33`, `DRIVE=8` | `i2s_lrck` | **`LCK`** (`LRCK`) | Word Select (`48.026 kHz`, `L=0`, `R=1`) |
-| **Header J5 Pin 15** | `3V3` | `3.3 V` Power | `VCC` | **`VIN`** / **`VCC`** | Regulated `3.3 V` supply |
+| **Header J5 Pin 15 / `5V` USB VBUS** | **`5V` (VBUS)** *(or `3V3`)* | `5.0 V` Power | `VCC` | **`VCC` / `UCC`** | **`PCM5102MK 2.0`** PCB includes onboard LDO regulators (`DC 5V–10V` input on `UCC/VCC`): wire **Tang Nano 20K `5V` (USB VBUS header pin)** → `PCM5102MK 2.0` **`VCC/UCC`**, while `BCK` (Pin 29), `DATA` (Pin 30), and `LRCK` (Pin 31) remain `3.3V` CMOS logic. *(Note: bare `3.3V`-only `PCM5102A` breakout modules without an onboard `5V` LDO should wire to `3V3` instead.)* |
 | **Header J5 Pin 16** | `GND` | Ground | `GND` | **`GND`** (+ **`SCK`**) | Tie `PCM5102MK 2.0` **`SCK` (`BCK` PLL ref) to `GND`** for internal PLL lock from `BCK` |
 | **Analog Output** | — | 3.5 mm TRS | Line Out (`L/R/GND`) | **3.5 mm Aux Out** | Connect via 3.5 mm TRS stereo cable to **`Lenovo A200` Line/Aux In** |
 

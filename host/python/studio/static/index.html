@@ -1,0 +1,429 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>TangDeck Studio — FPGA Live Silicon DJ Console</title>
+  <link rel="stylesheet" href="/static/style.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- TOP HARDWARE STATUS BAR -->
+    <header class="topbar">
+      <div class="brand-group">
+        <div class="brand-logo">TD<span>4</span></div>
+        <div class="brand-titles">
+          <div class="brand-name">TANGDECK STUDIO</div>
+          <div class="brand-sub">Sipeed Tang Nano 20K · 48 kHz Q1.15/Q1.23</div>
+        </div>
+        <div id="conn-badge" class="status-pill status-offline">
+          <span class="dot"></span>
+          <span id="conn-text">CONNECTING...</span>
+        </div>
+        <button id="btn-reconnect" class="btn btn-xs btn-ghost" title="Reconnect COM9">Reconnect</button>
+      </div>
+
+      <div class="hw-metrics-strip">
+        <div class="hw-chip">
+          <span class="chip-lbl">DEVICE</span>
+          <span class="chip-val" id="chip-clk">GW2AR-18C @ 72 MHz</span>
+        </div>
+        <div class="hw-chip">
+          <span class="chip-lbl">PHASE</span>
+          <span class="chip-val mono" id="chip-phase">0x--</span>
+        </div>
+        <div class="hw-chip">
+          <span class="chip-lbl">SDRAM</span>
+          <span class="chip-val" id="chip-sdram">8 MiB --</span>
+        </div>
+        <div class="hw-chip">
+          <span class="chip-lbl">rPLL #2 I2S</span>
+          <span class="chip-val" id="chip-pll2">--</span>
+        </div>
+        <div class="hw-chip">
+          <span class="chip-lbl">DSP LOAD</span>
+          <span class="chip-val mono" id="chip-dsp">0/1500 cyc (0%)</span>
+        </div>
+        <div class="hw-chip">
+          <span class="chip-lbl">TELEM</span>
+          <span class="chip-val mono" id="chip-hz">0.0 Hz</span>
+        </div>
+      </div>
+
+      <div class="topbar-actions">
+        <button id="btn-load-presets" class="btn btn-primary">
+          Load Demo Stems
+        </button>
+      </div>
+    </header>
+
+    <!-- MAIN 3-COLUMN DJ CONSOLE -->
+    <main class="console-grid">
+      <!-- DECK A PANEL -->
+      <section class="deck-panel deck-a" id="panel-deck-a" data-deck="a">
+        <div class="deck-header">
+          <div class="deck-id-badge">DECK A</div>
+          <div class="deck-meta">
+            <div class="deck-filename" id="a-filename">No Track Loaded</div>
+            <div class="deck-submeta mono">
+              <span id="a-time">00:00.0</span> / <span id="a-dur">00:00.0</span>
+              <span class="sep">·</span>
+              <span id="a-crc">CRC: --------</span>
+            </div>
+          </div>
+          <div class="deck-dropzone" id="a-dropzone" title="Drag & drop .wav or click Browse">
+            <input type="file" id="a-file-input" accept=".wav,audio/wav" hidden />
+            <label class="btn btn-xs btn-outline" for="a-file-input">Browse WAV</label>
+            <label class="chk-inline" title="20 kHz Kaiser anti-imaging pre-filter">
+              <input type="checkbox" id="a-prefilter" checked />
+              <span>20k PF</span>
+            </label>
+          </div>
+        </div>
+
+        <div class="progress-wrap hidden" id="a-upload-wrap">
+          <div class="progress-bar"><div class="progress-fill" id="a-upload-fill"></div></div>
+          <div class="progress-text mono" id="a-upload-text">Uploading...</div>
+        </div>
+
+        <div class="waveform-box">
+          <canvas id="a-waveform" class="waveform-canvas"></canvas>
+          <div class="waveform-hint mono">Click waveform to seek · Cyan = Playhead · White = Cue</div>
+        </div>
+
+        <div class="transport-row">
+          <button class="btn btn-play" id="a-btn-play" title="Shortcut: Q">
+            <span class="play-icon">▶</span> <span id="a-play-label">PLAY</span>
+          </button>
+          <button class="btn btn-pad" id="a-btn-set-cue">SET CUE</button>
+          <button class="btn btn-pad" id="a-btn-jump-cue">JUMP CUE</button>
+          <button class="btn btn-pad btn-loop" id="a-btn-loop">LOOP OFF</button>
+          <div class="loop-pills">
+            <button class="btn btn-pill" data-deck="a" data-loop-s="0.5">0.5s</button>
+            <button class="btn btn-pill" data-deck="a" data-loop-s="1">1s</button>
+            <button class="btn btn-pill" data-deck="a" data-loop-s="2">2s</button>
+            <button class="btn btn-pill" data-deck="a" data-loop-s="4">4s</button>
+          </div>
+        </div>
+
+        <div class="pitch-strip">
+          <div class="pitch-header">
+            <span class="lbl">VARISPEED PITCH</span>
+            <span class="mono val" id="a-pitch-readout">0.0% · 1.000x</span>
+            <button class="btn btn-xs btn-ghost" id="a-pitch-reset">0.0% RESET</button>
+          </div>
+          <input type="range" id="a-pitch" class="slider slider-a" min="-16" max="16" step="0.1" value="0" />
+        </div>
+
+        <div class="dsp-strip">
+          <div class="eq-col">
+            <div class="section-cap">
+              <span>3-BAND ISOLATOR EQ</span>
+              <button class="btn btn-kill" id="a-bass-kill" title="Shortcut: 1">BASS KILL</button>
+            </div>
+            <div class="eq-sliders">
+              <div class="eq-band">
+                <label>HIGH</label>
+                <input type="range" id="a-eq-high" class="slider slider-a" min="0" max="65535" step="128" value="32768" />
+                <span class="mono db" id="a-eq-high-db">0.0 dB</span>
+              </div>
+              <div class="eq-band">
+                <label>MID</label>
+                <input type="range" id="a-eq-mid" class="slider slider-a" min="0" max="65535" step="128" value="32768" />
+                <span class="mono db" id="a-eq-mid-db">0.0 dB</span>
+              </div>
+              <div class="eq-band">
+                <label>LOW</label>
+                <input type="range" id="a-eq-low" class="slider slider-a" min="0" max="65535" step="128" value="32768" />
+                <span class="mono db" id="a-eq-low-db">0.0 dB</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="filter-col">
+            <div class="section-cap">
+              <span>RESONANT FILTER</span>
+              <span class="mono flt-mode-tag" id="a-flt-readout">OFF</span>
+            </div>
+            <div class="flt-mode-pills">
+              <button class="btn btn-xs btn-ghost" id="a-flt-lpf">LPF</button>
+              <button class="btn btn-xs btn-ghost active" id="a-flt-off">OFF</button>
+              <button class="btn btn-xs btn-ghost" id="a-flt-hpf">HPF</button>
+            </div>
+            <input type="range" id="a-flt-pos" class="slider slider-a" min="0" max="63" step="1" value="32" />
+            <div class="q-row">
+              <span class="lbl">Q:</span>
+              <button class="btn btn-xs btn-q active" data-deck="a" data-q="0">0.71</button>
+              <button class="btn btn-xs btn-q" data-deck="a" data-q="1">1.41</button>
+              <button class="btn btn-xs btn-q" data-deck="a" data-q="2">2.50</button>
+              <button class="btn btn-xs btn-q" data-deck="a" data-q="3">4.00</button>
+            </div>
+          </div>
+
+          <div class="vu-col">
+            <div class="vu-label">A</div>
+            <canvas id="a-vu" class="vu-canvas" width="24" height="118"></canvas>
+            <div class="clip-led" id="a-clip-led" title="Deck A Clip"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- CENTER MIXER, LIVE FFT & RECORDER -->
+      <section class="center-panel">
+        <!-- 32-Band Hardware FFT Spectrum -->
+        <div class="fft-card">
+          <div class="card-head">
+            <span>256-PT HARDWARE STREAMING FFT (32 LOG BANDS)</span>
+            <span class="mono dim" id="fft-frame-lbl">FRAME #0</span>
+          </div>
+          <canvas id="fft-canvas" class="fft-canvas"></canvas>
+        </div>
+
+        <!-- Mixer + Master VU + Soft Limiter -->
+        <div class="mixer-card">
+          <div class="mixer-top">
+            <div class="channel-faders">
+              <div class="fader-unit">
+                <label class="mono cyan">CH A</label>
+                <input type="range" id="mix-gain-a" class="slider-vert slider-a" min="0" max="65535" step="128" value="32768" />
+                <span class="mono fval" id="mix-gain-a-val">1.00</span>
+              </div>
+              <div class="fader-unit">
+                <label class="mono">MASTER</label>
+                <input type="range" id="mix-master" class="slider-vert" min="0" max="65535" step="128" value="32768" />
+                <span class="mono fval" id="mix-master-val">1.00</span>
+              </div>
+              <div class="fader-unit">
+                <label class="mono amber">CH B</label>
+                <input type="range" id="mix-gain-b" class="slider-vert slider-b" min="0" max="65535" step="128" value="32768" />
+                <span class="mono fval" id="mix-gain-b-val">1.00</span>
+              </div>
+            </div>
+
+            <div class="master-meters-box">
+              <div class="master-vu-pair">
+                <div class="mvu-col">
+                  <span class="mono">L</span>
+                  <canvas id="ml-vu" class="vu-canvas" width="20" height="106"></canvas>
+                  <div class="clip-led" id="ml-clip-led"></div>
+                </div>
+                <div class="mvu-col">
+                  <span class="mono">R</span>
+                  <canvas id="mr-vu" class="vu-canvas" width="20" height="106"></canvas>
+                  <div class="clip-led" id="mr-clip-led"></div>
+                </div>
+                <div class="mvu-col">
+                  <span class="mono gr-lbl">GR</span>
+                  <canvas id="gr-vu" class="vu-canvas" width="16" height="106"></canvas>
+                  <span class="mono gr-db" id="gr-db-val">0.0dB</span>
+                </div>
+              </div>
+              <button class="btn btn-xs btn-toggle" id="btn-limiter">LIMITER: OFF</button>
+            </div>
+          </div>
+
+          <div class="xfade-box">
+            <div class="xfade-head">
+              <span class="mono cyan">DECK A</span>
+              <button class="btn btn-xs btn-ghost" id="btn-xfade-curve">CURVE: EQ-PWR</button>
+              <span class="mono amber">DECK B</span>
+            </div>
+            <input type="range" id="mix-xfade" class="slider slider-xfade" min="0" max="65535" step="128" value="32768" />
+            <div class="shortcut-hint mono">Keys: [Q/W] Play A/B · [Space] Both · [←/→] Xfade · [1/2] Bass Kill · [R] Rec</div>
+          </div>
+        </div>
+
+        <!-- Autonomous SDRAM Mix Recorder & 0-LSB Verification -->
+        <div class="recorder-card">
+          <div class="card-head">
+            <span>AUTONOMOUS SDRAM RECORDER (20.0s CAPACITY)</span>
+            <span class="mono" id="rec-status-lbl">IDLE</span>
+          </div>
+          <div class="rec-controls-row">
+            <button class="btn btn-rec" id="btn-rec-toggle">● REC</button>
+            <div class="rec-bar-wrap">
+              <div class="progress-bar"><div class="progress-fill rec-fill" id="rec-cap-fill"></div></div>
+              <div class="rec-stats mono" id="rec-stats">0.00 s / 20.00 s · 0 frames</div>
+            </div>
+            <button class="btn btn-verify" id="btn-verify-0lsb" disabled>Verify 0-LSB (C++20)</button>
+          </div>
+
+          <div class="progress-wrap hidden" id="rec-dl-wrap">
+            <div class="progress-bar"><div class="progress-fill" id="rec-dl-fill"></div></div>
+            <div class="progress-text mono" id="rec-dl-text">Downloading SDRAM mix...</div>
+          </div>
+
+          <div class="player-row">
+            <audio id="rec-audio" controls preload="none"></audio>
+            <a id="rec-download-link" class="btn btn-xs btn-outline disabled" href="/api/recordings/latest.wav" download="tangdeck_hw_mix.wav">Download .WAV</a>
+          </div>
+
+          <div id="verify-banner" class="verify-banner hidden">
+            <div class="verify-badge" id="verify-badge">0-LSB BIT-EXACT SILICON VERIFIED</div>
+            <div class="verify-details mono" id="verify-details">--</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- DECK B PANEL -->
+      <section class="deck-panel deck-b" id="panel-deck-b" data-deck="b">
+        <div class="deck-header">
+          <div class="deck-id-badge">DECK B</div>
+          <div class="deck-meta">
+            <div class="deck-filename" id="b-filename">No Track Loaded</div>
+            <div class="deck-submeta mono">
+              <span id="b-time">00:00.0</span> / <span id="b-dur">00:00.0</span>
+              <span class="sep">·</span>
+              <span id="b-crc">CRC: --------</span>
+            </div>
+          </div>
+          <div class="deck-dropzone" id="b-dropzone" title="Drag & drop .wav or click Browse">
+            <input type="file" id="b-file-input" accept=".wav,audio/wav" hidden />
+            <label class="btn btn-xs btn-outline" for="b-file-input">Browse WAV</label>
+            <label class="chk-inline" title="20 kHz Kaiser anti-imaging pre-filter">
+              <input type="checkbox" id="b-prefilter" checked />
+              <span>20k PF</span>
+            </label>
+          </div>
+        </div>
+
+        <div class="progress-wrap hidden" id="b-upload-wrap">
+          <div class="progress-bar"><div class="progress-fill" id="b-upload-fill"></div></div>
+          <div class="progress-text mono" id="b-upload-text">Uploading...</div>
+        </div>
+
+        <div class="waveform-box">
+          <canvas id="b-waveform" class="waveform-canvas"></canvas>
+          <div class="waveform-hint mono">Click waveform to seek · Amber = Playhead · White = Cue</div>
+        </div>
+
+        <div class="transport-row">
+          <button class="btn btn-play" id="b-btn-play" title="Shortcut: W">
+            <span class="play-icon">▶</span> <span id="b-play-label">PLAY</span>
+          </button>
+          <button class="btn btn-pad" id="b-btn-set-cue">SET CUE</button>
+          <button class="btn btn-pad" id="b-btn-jump-cue">JUMP CUE</button>
+          <button class="btn btn-pad btn-loop" id="b-btn-loop">LOOP OFF</button>
+          <div class="loop-pills">
+            <button class="btn btn-pill" data-deck="b" data-loop-s="0.5">0.5s</button>
+            <button class="btn btn-pill" data-deck="b" data-loop-s="1">1s</button>
+            <button class="btn btn-pill" data-deck="b" data-loop-s="2">2s</button>
+            <button class="btn btn-pill" data-deck="b" data-loop-s="4">4s</button>
+          </div>
+        </div>
+
+        <div class="pitch-strip">
+          <div class="pitch-header">
+            <span class="lbl">VARISPEED PITCH</span>
+            <span class="mono val" id="b-pitch-readout">0.0% · 1.000x</span>
+            <button class="btn btn-xs btn-ghost" id="b-pitch-reset">0.0% RESET</button>
+          </div>
+          <input type="range" id="b-pitch" class="slider slider-b" min="-16" max="16" step="0.1" value="0" />
+        </div>
+
+        <div class="dsp-strip">
+          <div class="eq-col">
+            <div class="section-cap">
+              <span>3-BAND ISOLATOR EQ</span>
+              <button class="btn btn-kill" id="b-bass-kill" title="Shortcut: 2">BASS KILL</button>
+            </div>
+            <div class="eq-sliders">
+              <div class="eq-band">
+                <label>HIGH</label>
+                <input type="range" id="b-eq-high" class="slider slider-b" min="0" max="65535" step="128" value="32768" />
+                <span class="mono db" id="b-eq-high-db">0.0 dB</span>
+              </div>
+              <div class="eq-band">
+                <label>MID</label>
+                <input type="range" id="b-eq-mid" class="slider slider-b" min="0" max="65535" step="128" value="32768" />
+                <span class="mono db" id="b-eq-mid-db">0.0 dB</span>
+              </div>
+              <div class="eq-band">
+                <label>LOW</label>
+                <input type="range" id="b-eq-low" class="slider slider-b" min="0" max="65535" step="128" value="32768" />
+                <span class="mono db" id="b-eq-low-db">0.0 dB</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="filter-col">
+            <div class="section-cap">
+              <span>RESONANT FILTER</span>
+              <span class="mono flt-mode-tag" id="b-flt-readout">OFF</span>
+            </div>
+            <div class="flt-mode-pills">
+              <button class="btn btn-xs btn-ghost" id="b-flt-lpf">LPF</button>
+              <button class="btn btn-xs btn-ghost active" id="b-flt-off">OFF</button>
+              <button class="btn btn-xs btn-ghost" id="b-flt-hpf">HPF</button>
+            </div>
+            <input type="range" id="b-flt-pos" class="slider slider-b" min="0" max="63" step="1" value="32" />
+            <div class="q-row">
+              <span class="lbl">Q:</span>
+              <button class="btn btn-xs btn-q active" data-deck="b" data-q="0">0.71</button>
+              <button class="btn btn-xs btn-q" data-deck="b" data-q="1">1.41</button>
+              <button class="btn btn-xs btn-q" data-deck="b" data-q="2">2.50</button>
+              <button class="btn btn-xs btn-q" data-deck="b" data-q="3">4.00</button>
+            </div>
+          </div>
+
+          <div class="vu-col">
+            <div class="vu-label">B</div>
+            <canvas id="b-vu" class="vu-canvas" width="24" height="118"></canvas>
+            <div class="clip-led" id="b-clip-led" title="Deck B Clip"></div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- COLLAPSIBLE HARDWARE & PCM5102A DAC PANEL -->
+    <details class="hw-drawer" id="hw-drawer">
+      <summary class="hw-drawer-summary">
+        <span>HARDWARE &amp; DAY-1 PCM5102A I2S DAC CONTROLS · EVENT LOG &amp; SILICON SPECS</span>
+        <span class="mono dim" id="drawer-summary-stats">Underrun: 0 · Overflow: 0 · Events: 0</span>
+      </summary>
+      <div class="hw-drawer-body">
+        <div class="i2s-cfg-panel">
+          <div class="subhead">CMD_SET_AUDIO_CFG (0x16) — LIVE DAC &amp; CDC CONTROL</div>
+          <div class="pace-switch">
+            <span class="lbl">DAC PACING MODE:</span>
+            <button class="btn btn-xs btn-seg active" id="btn-pace-0">0: 72M Deterministic</button>
+            <button class="btn btn-xs btn-seg" id="btn-pace-1">1: rPLL #2 Zero-Drift DAC</button>
+          </div>
+          <div class="cfg-toggles">
+            <button class="btn btn-xs btn-toggle active" id="btn-i2s-en">I2S OUTPUT: ON</button>
+            <button class="btn btn-xs btn-toggle" id="btn-i2s-mute">I2S MUTE: OFF</button>
+            <button class="btn btn-xs btn-toggle" id="btn-i2s-swap" title="Swap Pins 29 &amp; 30 for PCM5102MK 2.0 silkscreen failsafe">SWAP BCK↔DATA: OFF</button>
+            <button class="btn btn-xs btn-toggle" id="btn-i2s-tone">1kHz/500Hz TEST TONE: OFF</button>
+          </div>
+          <div class="cdc-counters mono">
+            <span>CDC Underruns: <strong id="i2s-und-cnt">0</strong></span>
+            <span>CDC Overflows: <strong id="i2s-ovf-cnt">0</strong></span>
+            <button class="btn btn-xs btn-ghost" id="btn-clear-i2s-err">Clear Errors</button>
+          </div>
+          <div class="specs-strip mono">
+            <span>STA Fmax: 81.219 MHz (WNS +1.576 ns)</span>
+            <span>I2S: 12.295 MHz (BCK 3.074 MHz / LRCK 48.026 kHz)</span>
+            <span>LUT/ALU: 76% · BSRAM: 59% · DSP: 61% · rPLL: 2/2</span>
+          </div>
+        </div>
+
+        <div class="evlog-panel">
+          <div class="subhead">HARDWARE EVENT LOGGER (128-BIT HW_EVENT_LOGGER TRACE)</div>
+          <div class="evlog-table-wrap">
+            <table class="evlog-table mono">
+              <thead>
+                <tr><th>Frame</th><th>Time</th><th>Type</th><th>Deck</th><th>Mutation Details</th></tr>
+              </thead>
+              <tbody id="evlog-tbody">
+                <tr><td colspan="5" class="dim">Record a mix to inspect hardware-stamped event mutations.</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </details>
+  </div>
+
+  <script type="module" src="/static/app.js"></script>
+</body>
+</html>
