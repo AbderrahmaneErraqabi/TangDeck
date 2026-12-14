@@ -11,7 +11,8 @@ import {
 } from "/static/canvas_views.js";
 
 const SAMPLE_RATE = 48000;
-const DECK_ACCENT = { a: "#e588a8", b: "#7aa8e8" };
+const DECK_ACCENT = { a: "#e8a0bc", b: "#94b8ec" };
+const WAVEFORM_ACCENT = { a: "#f0cdd8", b: "#cddff5" };
 
 const state = {
   mode: "hardware",
@@ -315,12 +316,12 @@ function buildHardwareControls() {
     value: state.mixer.master_gain,
     defaultValue: 32768,
     step: 128,
-    accent: "#34d399",
+    accent: "#9ca3af",
     mode: "unipolar",
-    size: 42,
+    size: 44,
     label: "MASTER",
-    endLabelLeft: "0",
-    endLabelRight: "2x",
+    endLabelLeft: "-∞",
+    endLabelRight: "0",
     formatValue: (v) => (v / 32768).toFixed(2),
     onChange: (val, final) => {
       state.mixer.master_gain = val;
@@ -384,6 +385,7 @@ function buildHardwareControls() {
     defaultValue: 32768,
     step: 128,
     accent: DECK_ACCENT.a,
+    pastelTrack: true,
     centerDetent: false,
     ticks: 9,
     onChange: (val, final) => {
@@ -403,6 +405,7 @@ function buildHardwareControls() {
     defaultValue: 32768,
     step: 128,
     accent: DECK_ACCENT.b,
+    pastelTrack: true,
     centerDetent: false,
     ticks: 9,
     onChange: (val, final) => {
@@ -541,7 +544,6 @@ function renderMixerAndAudioCfg() {
   const ac = state.audio_cfg;
   const limBtn = document.getElementById("btn-limiter");
   limBtn.classList.toggle("active", Boolean(ac.limiter_enable));
-  limBtn.textContent = `LIMITER: ${ac.limiter_enable ? "ON" : "OFF"}`;
 
   const pacePill = document.getElementById("btn-dac-pace-pill");
   pacePill.textContent = ac.audio_pace_mode ? "I2S" : "72M";
@@ -650,8 +652,8 @@ function animationLoop() {
   if (activeOledTab === "spectrum") {
     fftRenderer.stepAndDraw();
   }
-  drawWaveform(document.getElementById("a-waveform"), state.decks.a, DECK_ACCENT.a);
-  drawWaveform(document.getElementById("b-waveform"), state.decks.b, DECK_ACCENT.b);
+  drawWaveform(document.getElementById("a-waveform"), state.decks.a, WAVEFORM_ACCENT.a);
+  drawWaveform(document.getElementById("b-waveform"), state.decks.b, WAVEFORM_ACCENT.b);
 
   const pk = state.telemetry.vu_peaks || {};
   const rms = state.telemetry.vu_rms || {};

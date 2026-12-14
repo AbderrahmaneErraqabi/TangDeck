@@ -10,7 +10,7 @@
 <body>
   <div class="viewport-wrap">
     <div class="hardware-chassis">
-      <!-- MINIMAL 34PX CHASSIS BEZEL HEADER STRIP -->
+      <!-- SEAMLESS CHASSIS BEZEL HEADER STRIP -->
       <header class="chassis-bezel-header">
         <div class="bezel-left">
           <span class="brand-engraved">TANGDECK</span>
@@ -83,9 +83,9 @@
             <div class="oled-pane" id="oled-pane-library">
               <div class="lib-header-bar">
                 <div class="lib-actions">
-                  <button class="oled-act-btn act-a" id="btn-lib-load-a" type="button">+ LOAD A</button>
-                  <button class="oled-act-btn act-b" id="btn-lib-load-b" type="button">+ LOAD B</button>
-                  <button class="oled-act-btn act-demo" id="btn-load-presets" type="button">LOAD DEMO</button>
+                  <button class="oled-act-btn" id="btn-lib-load-a" type="button">+ LOAD A</button>
+                  <button class="oled-act-btn" id="btn-lib-load-b" type="button">+ LOAD B</button>
+                  <button class="oled-act-btn" id="btn-load-presets" type="button">LOAD DEMO</button>
                 </div>
                 <label class="lib-pf-toggle mono" title="Apply 20 kHz Kaiser anti-imaging pre-filter">
                   <input type="checkbox" id="prefilter-20k" checked />
@@ -212,7 +212,7 @@
         </div>
       </section>
 
-      <!-- CONTINUOUS 3-COLUMN MACHINED FACEPLATE (RECESSED SEAMS ONLY) -->
+      <!-- CONTINUOUS 3-COLUMN VELVET MATTE FACEPLATE -->
       <main class="deck-surface">
         <!-- DECK A FACEPLATE (LEFT) -->
         <section class="deck-zone deck-a" id="panel-deck-a" data-deck="a">
@@ -225,7 +225,7 @@
               <button class="hw-switch hw-switch-xs pitch-reset-btn" id="a-pitch-reset" type="button">0%</button>
             </div>
 
-            <!-- Machined Brushed-Metal Jog Platter -->
+            <!-- Imposing Satin-Metal Jog Platter -->
             <div class="jog-column">
               <div class="jog-mount" id="a-jog"></div>
             </div>
@@ -288,21 +288,30 @@
 
         <!-- CENTER MIXER FACEPLATE -->
         <section class="mixer-zone" aria-label="Center Hardware Mixer">
-          <!-- Silkscreen CONTROL Rule + Flush Switches -->
+          <!-- Silkscreen CONTROL Rule + Sculpted Rubberized Micro-Switches -->
           <div class="mixer-control-header">
             <div class="pad-section-rule">
               <span class="rule-line"></span>
               <span class="rule-title">CONTROL</span>
               <span class="rule-line"></span>
             </div>
-            <div class="mixer-top-switches">
-              <button class="hw-switch hw-switch-load-a" id="btn-load-a" type="button">LOAD A</button>
-              <button class="hw-switch hw-switch-rec" id="btn-mixer-rec" type="button"><span class="rec-dot"></span><span>REC</span></button>
-              <button class="hw-switch hw-switch-load-b" id="btn-load-b" type="button">LOAD B</button>
+            <div class="mixer-micro-row">
+              <div class="micro-sw-cell">
+                <span class="micro-sw-lbl">LOAD</span>
+                <button class="micro-sw micro-sw-a" id="btn-load-a" type="button" title="Load WAV to Deck A"><span class="micro-led-slit"></span></button>
+              </div>
+              <div class="micro-sw-cell">
+                <span class="micro-sw-lbl">REC</span>
+                <button class="micro-sw micro-sw-rec" id="btn-mixer-rec" type="button" title="Record SDRAM Mix (R)"><span class="micro-led-slit"></span></button>
+              </div>
+              <div class="micro-sw-cell">
+                <span class="micro-sw-lbl">LOAD</span>
+                <button class="micro-sw micro-sw-b" id="btn-load-b" type="button" title="Load WAV to Deck B"><span class="micro-led-slit"></span></button>
+              </div>
             </div>
           </div>
 
-          <!-- Dual-Column Machined Knobs + Recessed Center Metering Bay -->
+          <!-- Dual-Column Smooth 3D Knobs + Recessed Center Metering Bay -->
           <div class="mixer-matrix">
             <!-- Channel A Knobs -->
             <div class="knob-col">
@@ -310,7 +319,7 @@
               <div id="a-knob-mid"></div>
               <div id="a-knob-low"></div>
               <div id="a-knob-flt"></div>
-              <div class="q-pills">
+              <div class="q-seg-bar" aria-label="Deck A Filter Resonance">
                 <button class="q-pill active" type="button" data-deck="a" data-q="0" title="Q = 0.71">Q1</button>
                 <button class="q-pill" type="button" data-deck="a" data-q="1" title="Q = 1.41">Q2</button>
                 <button class="q-pill" type="button" data-deck="a" data-q="2" title="Q = 2.50">Q3</button>
@@ -318,15 +327,18 @@
               </div>
             </div>
 
-            <!-- Recessed Center Metering Bay -->
+            <!-- Smooth Recessed Center Metering Bay -->
             <div class="center-meter-bay">
               <div class="master-knob-wrap">
                 <div id="mix-knob-master"></div>
-                <button class="hw-switch hw-switch-xs pace-pill" id="btn-dac-pace-pill" type="button" title="Toggle DAC Pacing (72M vs rPLL #2)">72M</button>
+                <button class="pace-micro-pill mono" id="btn-dac-pace-pill" type="button" title="Toggle DAC Pacing (72M vs rPLL #2)">72M</button>
               </div>
 
               <div class="limiter-block">
-                <button class="hw-switch hw-switch-xs lim-btn" id="btn-limiter" type="button">LIMITER: OFF</button>
+                <button class="lim-micro-sw" id="btn-limiter" type="button" title="Toggle Master Soft-Limiter">
+                  <span class="lim-led-slit"></span>
+                  <span>LIMITER</span>
+                </button>
                 <div class="gr-head mono">
                   <span>GR</span>
                   <span id="gr-db-val">0.0 dB</span>
@@ -368,7 +380,7 @@
               <div id="b-knob-mid"></div>
               <div id="b-knob-low"></div>
               <div id="b-knob-flt"></div>
-              <div class="q-pills">
+              <div class="q-seg-bar" aria-label="Deck B Filter Resonance">
                 <button class="q-pill active" type="button" data-deck="b" data-q="0" title="Q = 0.71">Q1</button>
                 <button class="q-pill" type="button" data-deck="b" data-q="1" title="Q = 1.41">Q2</button>
                 <button class="q-pill" type="button" data-deck="b" data-q="2" title="Q = 2.50">Q3</button>
@@ -377,7 +389,7 @@
             </div>
           </div>
 
-          <!-- Flush Channel Volume Faders + Pre-Fader VU -->
+          <!-- Silky Channel Volume Faders + Pre-Fader VU -->
           <div class="ch-faders-row">
             <div class="pvu-wrap">
               <div class="clip-led" id="a-clip-led" title="Deck A Clip"></div>
@@ -409,12 +421,12 @@
           <!-- Flush Crossfader Section -->
           <div class="xfade-section">
             <div class="xfade-head">
-              <span class="xfade-end mono xfade-a">A</span>
+              <span class="xfade-end mono">A</span>
               <div class="xfade-center-meta">
                 <span class="xfade-wordmark">TANGDECK</span>
-                <button class="hw-switch hw-switch-xs xfade-curve-btn" id="btn-xfade-curve" type="button">EQ-PWR</button>
+                <button class="xfade-curve-btn mono" id="btn-xfade-curve" type="button">EQ-PWR</button>
               </div>
-              <span class="xfade-end mono xfade-b">B</span>
+              <span class="xfade-end mono">B</span>
             </div>
             <div class="xfade-mount" id="mix-xfade"></div>
           </div>
@@ -423,7 +435,7 @@
         <!-- DECK B FACEPLATE (RIGHT — MIRRORED SYMMETRY) -->
         <section class="deck-zone deck-b" id="panel-deck-b" data-deck="b">
           <div class="deck-upper deck-upper-b">
-            <!-- Machined Brushed-Metal Jog Platter -->
+            <!-- Imposing Satin-Metal Jog Platter -->
             <div class="jog-column">
               <div class="jog-mount" id="b-jog"></div>
             </div>
@@ -496,7 +508,7 @@
 
     <!-- QUIET STUDIO SHORTCUT LEGEND OUTSIDE CHASSIS -->
     <div class="studio-legend mono">
-      [Q/P] Play A/B · [Space] Sync · [1/2] Bass Kill · [←/→] Xfade · [R] Rec · Shift+Drag Fine · Dbl-Click Reset
+      [Q/P] Play A/B · [Space] Play Both · [1/2] Bass Kill · [←/→] Xfade · [R] Rec · Shift+Drag Fine · Dbl-Click Reset
     </div>
   </div>
 

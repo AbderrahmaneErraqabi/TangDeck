@@ -1,10 +1,10 @@
 /**
  * Safe Bounded HTML5 <canvas> Visualizers for TangDeck Studio:
  *  - fitCanvasDpr() measures parentElement only, clamps DPR <= 2 and size <= 2048px
- *  - drawWaveform: Dual-layer CDJ OLED (74% primary waveform + 22% full-track overview strip)
- *  - SpectrumRenderer: 60 fps 32-band segmented hardware FFT analyzer on #050608 glass
- *  - drawSegmentedVu / drawVerticalVu: 20-segment LED peak/RMS VU ladder
- *  - drawGainReductionMeter: 16-segment amber soft-limiter GR LED bar
+ *  - drawWaveform: Dual-layer OLED waveform (warm rose-cream / cool ice-cream studio tint)
+ *  - SpectrumRenderer: 60 fps 32-band segmented hardware FFT analyzer on #090a0d glass
+ *  - drawSegmentedVu / drawVerticalVu: 20-segment softly diffused LED VU ladder
+ *  - drawGainReductionMeter: 16-segment quiet warm-amber GR LED bar
  */
 
 const SAMPLE_RATE = 48000;
@@ -44,8 +44,8 @@ function drawWaveformBand(ctx, w, y0, bandH, dpr, deckState, accentHex, isOvervi
   const nBins = env.length;
   const mid = y0 + bandH * 0.5;
 
-  // Grid ticks
-  ctx.strokeStyle = isOverview ? "rgba(255, 255, 255, 0.03)" : "rgba(255, 255, 255, 0.055)";
+  // Subtle grid ticks
+  ctx.strokeStyle = isOverview ? "rgba(255, 255, 255, 0.025)" : "rgba(255, 255, 255, 0.042)";
   ctx.lineWidth = Math.max(1, dpr * 0.75);
   ctx.beginPath();
   ctx.moveTo(0, mid);
@@ -72,10 +72,10 @@ function drawWaveformBand(ctx, w, y0, bandH, dpr, deckState, accentHex, isOvervi
   if (deckState.loop_en && deckState.loop_end > deckState.loop_start && frames > 0) {
     const x0 = (deckState.loop_start / frames) * w;
     const x1 = (deckState.loop_end / frames) * w;
-    ctx.fillStyle = isOverview ? "rgba(52, 211, 153, 0.22)" : "rgba(52, 211, 153, 0.14)";
+    ctx.fillStyle = isOverview ? "rgba(82, 201, 158, 0.18)" : "rgba(82, 201, 158, 0.12)";
     ctx.fillRect(x0, y0, Math.max(2 * dpr, x1 - x0), bandH);
     if (!isOverview) {
-      ctx.strokeStyle = "rgba(52, 211, 153, 0.8)";
+      ctx.strokeStyle = "rgba(82, 201, 158, 0.65)";
       ctx.lineWidth = Math.max(1, dpr);
       ctx.beginPath();
       ctx.moveTo(x0, y0);
@@ -86,7 +86,7 @@ function drawWaveformBand(ctx, w, y0, bandH, dpr, deckState, accentHex, isOvervi
     }
   }
 
-  // Dual-tone envelope bars
+  // Dual-tone studio-tinted envelope bars
   if (nBins > 0 && deckState.loaded) {
     const bw = w / nBins;
     const playNorm = frames > 0 ? deckState.pos / frames : 0;
@@ -97,19 +97,19 @@ function drawWaveformBand(ctx, w, y0, bandH, dpr, deckState, accentHex, isOvervi
       const pkH = Math.max(1 * dpr, (b.pk || 0) * (bandH * scale));
       const rmsH = Math.max(1 * dpr, (b.rms || 0) * (bandH * scale));
       const x = i * bw;
-      const barW = Math.max(1, bw - 0.5 * dpr);
+      const barW = Math.max(1, bw - 0.45 * dpr);
       const past = i / nBins < playNorm;
 
       if (past) {
-        ctx.fillStyle = "rgba(148, 163, 184, 0.22)";
+        ctx.fillStyle = "rgba(155, 148, 152, 0.28)";
         ctx.fillRect(x, mid - pkH, barW, pkH * 2);
-        ctx.fillStyle = "rgba(148, 163, 184, 0.40)";
+        ctx.fillStyle = "rgba(155, 148, 152, 0.55)";
         ctx.fillRect(x, mid - rmsH, barW, rmsH * 2);
       } else {
         ctx.fillStyle = accentHex;
-        ctx.globalAlpha = isOverview ? 0.34 : 0.40;
+        ctx.globalAlpha = isOverview ? 0.30 : 0.36;
         ctx.fillRect(x, mid - pkH, barW, pkH * 2);
-        ctx.globalAlpha = isOverview ? 0.78 : 0.90;
+        ctx.globalAlpha = isOverview ? 0.72 : 0.86;
         ctx.fillRect(x, mid - rmsH, barW, rmsH * 2);
         ctx.globalAlpha = 1.0;
       }
@@ -119,7 +119,7 @@ function drawWaveformBand(ctx, w, y0, bandH, dpr, deckState, accentHex, isOvervi
   // Cue hairline
   if (deckState.loaded && frames > 0) {
     const cx = Math.max(1, Math.min(w - 1, (deckState.cue_pos / frames) * w));
-    ctx.strokeStyle = "rgba(241, 245, 249, 0.72)";
+    ctx.strokeStyle = "rgba(220, 226, 236, 0.65)";
     ctx.lineWidth = Math.max(1, dpr);
     ctx.beginPath();
     ctx.moveTo(cx, y0);
@@ -127,21 +127,21 @@ function drawWaveformBand(ctx, w, y0, bandH, dpr, deckState, accentHex, isOvervi
     ctx.stroke();
 
     if (!isOverview) {
-      ctx.fillStyle = "#f1f5f9";
+      ctx.fillStyle = "rgba(220, 226, 236, 0.85)";
       ctx.beginPath();
-      ctx.moveTo(cx - 3 * dpr, y0);
-      ctx.lineTo(cx + 3 * dpr, y0);
-      ctx.lineTo(cx, y0 + 4.5 * dpr);
+      ctx.moveTo(cx - 2.8 * dpr, y0);
+      ctx.lineTo(cx + 2.8 * dpr, y0);
+      ctx.lineTo(cx, y0 + 4.2 * dpr);
       ctx.closePath();
       ctx.fill();
     }
   }
 
-  // Playhead
+  // Soft crisp playhead line
   if (deckState.loaded && frames > 0) {
     const px = Math.max(1, Math.min(w - 1, (deckState.pos / frames) * w));
-    ctx.strokeStyle = "#f1f5f9";
-    ctx.lineWidth = Math.max(1.5, 1.6 * dpr);
+    ctx.strokeStyle = "rgba(235, 240, 248, 0.90)";
+    ctx.lineWidth = Math.max(1.4, 1.5 * dpr);
     ctx.beginPath();
     ctx.moveTo(px, y0);
     ctx.lineTo(px, y0 + bandH);
@@ -149,7 +149,7 @@ function drawWaveformBand(ctx, w, y0, bandH, dpr, deckState, accentHex, isOvervi
 
     if (!isOverview) {
       ctx.fillStyle = accentHex;
-      ctx.fillRect(px - 2 * dpr, y0, 4 * dpr, 3.5 * dpr);
+      ctx.fillRect(px - 2 * dpr, y0, 4 * dpr, 3 * dpr);
     }
   }
 }
@@ -159,7 +159,7 @@ export function drawWaveform(canvas, deckState, accentHex) {
   if (!fit) return;
   const { ctx, w, h, dpr } = fit;
 
-  ctx.fillStyle = "#050608";
+  ctx.fillStyle = "#090a0d";
   ctx.fillRect(0, 0, w, h);
 
   const primaryH = Math.round(h * 0.74);
@@ -171,16 +171,16 @@ export function drawWaveform(canvas, deckState, accentHex) {
   drawWaveformBand(ctx, w, 0, primaryH, dpr, deckState, accentHex, false);
 
   if (!deckState.loaded) {
-    ctx.fillStyle = "#444b57";
+    ctx.fillStyle = "#4a505c";
     ctx.font = `600 ${Math.round(9.5 * dpr)}px "JetBrains Mono", Consolas, monospace`;
     ctx.textAlign = "center";
     ctx.fillText("DROP .WAV FILE", w * 0.5, primaryH * 0.5 + 3.5 * dpr);
   }
 
-  // Hairline divider + overview strip background
-  ctx.fillStyle = "#14171d";
+  // Faint hairline divider + overview strip background
+  ctx.fillStyle = "rgba(255, 255, 255, 0.055)";
   ctx.fillRect(0, gapY, w, divH);
-  ctx.fillStyle = "#030406";
+  ctx.fillStyle = "#07080b";
   ctx.fillRect(0, overviewY, w, overviewH);
 
   drawWaveformBand(ctx, w, overviewY, overviewH, dpr, deckState, accentHex, true);
@@ -207,7 +207,7 @@ export class SpectrumRenderer {
     if (!fit) return;
     const { ctx, w, h, dpr } = fit;
 
-    ctx.fillStyle = "#050608";
+    ctx.fillStyle = "#090a0d";
     ctx.fillRect(0, 0, w, h);
 
     const padB = 15 * dpr;
@@ -216,7 +216,7 @@ export class SpectrumRenderer {
     const plotW = Math.max(16, w - padX * 2);
     const plotH = Math.max(16, h - padB - padT);
 
-    ctx.strokeStyle = "rgba(255, 255, 255, 0.045)";
+    ctx.strokeStyle = "rgba(255, 255, 255, 0.04)";
     ctx.lineWidth = Math.max(1, dpr * 0.75);
     for (const frac of [0.25, 0.5, 0.75]) {
       const y = Math.round(padT + plotH * frac) + 0.5;
@@ -230,10 +230,10 @@ export class SpectrumRenderer {
     const barW = Math.max(2 * dpr, barSlot * 0.72);
 
     const grad = ctx.createLinearGradient(0, padT, 0, padT + plotH);
-    grad.addColorStop(0.0, "#f43f5e");
-    grad.addColorStop(0.24, "#f59e0b");
-    grad.addColorStop(0.56, "#34d399");
-    grad.addColorStop(1.0, "#60a5fa");
+    grad.addColorStop(0.0, "#e1657c");
+    grad.addColorStop(0.26, "#eab308");
+    grad.addColorStop(0.58, "#52c99e");
+    grad.addColorStop(1.0, "#7aa8e8");
 
     for (let i = 0; i < 32; i++) {
       const tgt = this.target[i];
@@ -265,20 +265,20 @@ export class SpectrumRenderer {
 
       if (pkNorm > 0.015) {
         const py = padT + plotH - pkNorm * plotH;
-        ctx.fillStyle = "#f1f5f9";
+        ctx.fillStyle = "#dce2ec";
         ctx.fillRect(x, py - 1.4 * dpr, barW, 1.8 * dpr);
       }
     }
 
-    // Horizontal LED segment scan gaps
-    ctx.fillStyle = "rgba(5, 6, 8, 0.58)";
+    // Fine LED segment scan gaps
+    ctx.fillStyle = "rgba(9, 10, 13, 0.56)";
     const segStep = Math.max(3, Math.round(3.2 * dpr));
     const gapH = Math.max(1, Math.round(1.0 * dpr));
     for (let sy = padT; sy < padT + plotH; sy += segStep) {
       ctx.fillRect(padX, sy, plotW, gapH);
     }
 
-    ctx.fillStyle = "#6c7380";
+    ctx.fillStyle = "#5d6470";
     ctx.font = `600 ${Math.round(8.2 * dpr)}px "JetBrains Mono", Consolas, monospace`;
     ctx.textAlign = "center";
     for (const lbl of FFT_BAND_LABELS) {
@@ -299,7 +299,7 @@ export function drawSegmentedVu(canvas, peakQ15, rmsQ15, _accentHex) {
   if (!fit) return;
   const { ctx, w, h, dpr } = fit;
 
-  ctx.fillStyle = "#07080a";
+  ctx.fillStyle = "#0c0e12";
   ctx.fillRect(0, 0, w, h);
 
   const segments = 20;
@@ -307,7 +307,7 @@ export function drawSegmentedVu(canvas, peakQ15, rmsQ15, _accentHex) {
   const padY = Math.max(1, 1.8 * dpr);
   const innerW = Math.max(2, w - padX * 2);
   const innerH = Math.max(segments * 2, h - padY * 2);
-  const gap = Math.max(1, 1.3 * dpr);
+  const gap = Math.max(1, 1.4 * dpr);
   const segH = Math.max(1, (innerH - gap * (segments - 1)) / segments);
 
   const rmsN = q15ToDbNorm(rmsQ15);
@@ -319,19 +319,30 @@ export function drawSegmentedVu(canvas, peakQ15, rmsQ15, _accentHex) {
     const y = h - padY - (i + 1) * segH - i * gap;
     const frac = (i + 1) / segments;
     let color = "#34d399";
-    if (frac > 0.88) color = "#f43f5e";
-    else if (frac > 0.65) color = "#f59e0b";
+    if (frac > 0.88) color = "#dc5d75";
+    else if (frac > 0.65) color = "#e5a93c";
 
     const isLit = i < litCount;
     const isPeak = i === pkIdx;
     if (isPeak) {
-      ctx.fillStyle = frac > 0.88 ? "#f43f5e" : "#f1f5f9";
+      const pkColor = frac > 0.88 ? "#dc5d75" : "#dce2ec";
+      ctx.save();
+      ctx.shadowColor = pkColor;
+      ctx.shadowBlur = 3 * dpr;
+      ctx.fillStyle = pkColor;
+      ctx.fillRect(padX, y, innerW, segH);
+      ctx.restore();
     } else if (isLit) {
+      ctx.save();
+      ctx.shadowColor = color;
+      ctx.shadowBlur = 2.5 * dpr;
       ctx.fillStyle = color;
+      ctx.fillRect(padX, y, innerW, segH);
+      ctx.restore();
     } else {
-      ctx.fillStyle = "#13161b";
+      ctx.fillStyle = "#15181e";
+      ctx.fillRect(padX, y, innerW, segH);
     }
-    ctx.fillRect(padX, y, innerW, segH);
   }
 }
 
@@ -342,7 +353,7 @@ export function drawGainReductionMeter(canvas, grQ15) {
   if (!fit) return;
   const { ctx, w, h, dpr } = fit;
 
-  ctx.fillStyle = "#07080a";
+  ctx.fillStyle = "#0c0e12";
   ctx.fillRect(0, 0, w, h);
 
   const ratio = Math.max(0.05, Math.min(1.0, (grQ15 || 32768) / 32768.0));
@@ -361,7 +372,7 @@ export function drawGainReductionMeter(canvas, grQ15) {
   for (let i = 0; i < segments; i++) {
     const idxFromRight = segments - 1 - i;
     const x = padX + i * (segW + gap);
-    ctx.fillStyle = idxFromRight < lit ? "#f59e0b" : "#13161b";
+    ctx.fillStyle = idxFromRight < lit ? "#d49a45" : "#15181e";
     ctx.fillRect(x, padY, segW, innerH);
   }
 }
