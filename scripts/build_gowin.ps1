@@ -8,7 +8,8 @@ param(
 
 $ErrorActionPreference = "Stop"
 $Root = Split-Path -Parent $PSScriptRoot
-$GwSh = "C:\Gowin\Gowin_V1.9.11.03_Education_x64\IDE\bin\gw_sh.exe"
+$GowinRoot = if ($env:GOWIN_ROOT) { $env:GOWIN_ROOT } else { "C:\Gowin\Gowin_V1.9.11.03_Education_x64" }
+$GwSh = Join-Path $GowinRoot "IDE\bin\gw_sh.exe"
 $PyExe = Join-Path $Root "host\python\.venv\Scripts\python.exe"
 $ParserPy = Join-Path $Root "scripts\parse_gowin_reports.py"
 

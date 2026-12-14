@@ -26,4 +26,5 @@ __pycache__/
 
 # Gowin EDA project/impl files if generated
 impl/
+*.gprj
 *.gprj.user

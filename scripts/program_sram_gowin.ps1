@@ -6,7 +6,8 @@ param(
 )
 
 $ErrorActionPreference = "Stop"
-$ProgCli = "C:\Gowin\Gowin_V1.9.11.03_Education_x64\Programmer\bin\programmer_cli.exe"
+$GowinRoot = if ($env:GOWIN_ROOT) { $env:GOWIN_ROOT } else { "C:\Gowin\Gowin_V1.9.11.03_Education_x64" }
+$ProgCli = Join-Path $GowinRoot "Programmer\bin\programmer_cli.exe"
 if (-not (Test-Path -LiteralPath $ProgCli)) {
     throw "Gowin programmer_cli.exe not found at $ProgCli"
 }

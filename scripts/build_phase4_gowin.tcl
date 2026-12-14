@@ -1,6 +1,6 @@
 set root [lindex $argv 0]
 if {$root eq ""} {
-    set root "C:/Users/abder/Personal projects/TangDeck"
+    set root [file normalize [file join [file dirname [info script]] ".."]]
 }
 
 set gen_dir [file normalize [file join [pwd] "gen"]]
