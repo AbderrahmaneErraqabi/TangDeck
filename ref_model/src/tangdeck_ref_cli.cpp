@@ -2,6 +2,7 @@
 #include "tangdeck_ref/dj_eq_filter.hpp"
 #include "tangdeck_ref/fixed_point.hpp"
 #include "tangdeck_ref/mixer_core.hpp"
+#include "tangdeck_ref/soft_limiter.hpp"
 
 #include <cstdint>
 #include <cstdlib>
@@ -26,7 +27,8 @@ void print_usage() {
               << "  tangdeck_ref_cli process-sweep --in <in.bin> --ctrl <ctrl.bin> --out <out.bin> [--snap] [--shift <k>]\n"
               << "  tangdeck_ref_cli process-dsp --in <in.bin> --out <out.bin> [--ctrl <dsp_ctrl.bin>] [--snap] ...\n"
               << "  tangdeck_ref_cli replay-session --deck-a <a.wav|bin> --deck-b <b.wav|bin> --events <ev.bin> --frames <n> --out <out.wav|bin>\n"
-              << "  tangdeck_ref_cli interp-eval --in <in.bin> --speed-q24 <u32> --out <out.bin>\n";
+              << "  tangdeck_ref_cli interp-eval --in <in.bin> --speed-q24 <u32> --out <out.bin>\n"
+              << "  tangdeck_ref_cli limiter-sweep [--step <u32>]\n";
 }
 
 uint16_t parse_u16(const std::string& s) {
@@ -646,6 +648,31 @@ int cmd_interp_eval(int argc, char** argv) {
     return 0;
 }
 
+int cmd_limiter_sweep(int argc, char** argv) {
+    uint32_t step = 32768U;
+    for (int i = 2; i < argc; ++i) {
+        std::string a = argv[i];
+        if (a == "--step" && i + 1 < argc) step = std::max(1U, parse_uint(argv[++i]));
+        else {
+            std::cerr << "Unknown argument: " << a << "\n";
+            return 2;
+        }
+    }
+    std::cout << "in_q23,out_q23,out_q15,gr_q15\n";
+    MasterSoftLimiter lim;
+    for (uint32_t x = 0; x <= 8388607U; x += step) {
+        lim.reset(true);
+        const auto y = lim.process_sample(static_cast<int32_t>(x), 0);
+        std::cout << x << "," << y.l_q23 << "," << y.q15.l << "," << y.gr_q15 << "\n";
+    }
+    if ((8388607U % step) != 0U) {
+        lim.reset(true);
+        const auto y = lim.process_sample(8388607, 0);
+        std::cout << 8388607 << "," << y.l_q23 << "," << y.q15.l << "," << y.gr_q15 << "\n";
+    }
+    return 0;
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -662,6 +689,7 @@ int main(int argc, char** argv) {
     if (cmd == "process-dsp") return cmd_process_dsp(argc, argv);
     if (cmd == "replay-session") return cmd_replay_session(argc, argv);
     if (cmd == "interp-eval") return cmd_interp_eval(argc, argv);
+    if (cmd == "limiter-sweep") return cmd_limiter_sweep(argc, argv);
 
     print_usage();
     return 2;

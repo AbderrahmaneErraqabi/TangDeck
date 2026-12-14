@@ -725,7 +725,11 @@ module tangdeck_phase4_top #(
     // -------------------------------------------------------------------------
     // UART Protocol v3
     // -------------------------------------------------------------------------
-    uart_proto_v3 u_proto (
+    /* verilator lint_off PINCONNECTEMPTY */
+    uart_proto_v3 #(
+        .PING_PHASE_BYTE (8'h40),
+        .PING_CAP_BYTE   (8'h00)
+    ) u_proto (
         .clk               (clk_sys),
         .rst_n             (rst_sync_n),
         .rx_valid          (uart_rx_valid),
@@ -838,8 +842,37 @@ module tangdeck_phase4_top #(
         .underrun_cnt_a    (underrun_cnt_a),
         .underrun_cnt_b    (underrun_cnt_b),
         .clip_cnt_total    (clip_cnt_total),
-        .max_cyc_in_frame  (max_cyc_in_frame)
+        .max_cyc_in_frame  (max_cyc_in_frame),
+
+        .cfg_i2s_enable          (),
+        .cfg_i2s_mute            (),
+        .cfg_i2s_swap_bck_data   (),
+        .cfg_i2s_test_tone       (),
+        .cfg_audio_pace_mode     (),
+        .cfg_limiter_enable      (),
+        .cfg_clear_i2s_err_pulse (),
+        .pll2_lock               (1'b0),
+        .i2s_underrun_cnt        (16'd0),
+        .i2s_overflow_cnt        (16'd0),
+        .limiter_gr_cur_q15      (16'h8000),
+        .vu_read_clear_pulse     (),
+        .vu_peak_a_q15           (16'd0),
+        .vu_peak_b_q15           (16'd0),
+        .vu_peak_ml_q15          (16'd0),
+        .vu_peak_mr_q15          (16'd0),
+        .vu_rms_a_q15            (16'd0),
+        .vu_rms_b_q15            (16'd0),
+        .vu_rms_ml_q15           (16'd0),
+        .vu_rms_mr_q15           (16'd0),
+        .vu_clip_flags           (4'd0),
+        .vu_gr_min_q15           (16'h8000),
+        .spec_rd_idx             (),
+        .spec_rd_val             (8'd0),
+        .fft_frame_cnt           (16'd0),
+        .fft_busy                (1'b0),
+        .fft_valid_seen          (1'b0)
     );
+    /* verilator lint_on PINCONNECTEMPTY */
 
     // Status LEDs (active-low on Tang Nano 20K):
     // [0]=1Hz heartbeat, [1]=sdram_init_done, [2]=a_playing, [3]=b_playing, [4]=rec_active, [5]=error

@@ -69,6 +69,7 @@ g++ -std=c++20 -O3 -Wall -Wextra -Werror -pthread \
   sim/verilator/tb_phase4_full.cpp \
   ref_model/src/tangdeck_ref.cpp \
   ref_model/src/dj_eq_filter.cpp \
+  ref_model/src/soft_limiter.cpp \
   ref_model/src/deck_engine.cpp \
   artifacts/verilator_phase4/obj_sim/*.o \
   -o artifacts/verilator_phase4/tb_phase4_full.exe

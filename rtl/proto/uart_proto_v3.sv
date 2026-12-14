@@ -3,7 +3,10 @@
 // All TX frames are <= 57 bytes on the wire for BL616 USB-CDC safety.
 `timescale 1ns/1ps
 
-module uart_proto_v3 (
+module uart_proto_v3 #(
+    parameter logic [7:0] PING_PHASE_BYTE = 8'h40,
+    parameter logic [7:0] PING_CAP_BYTE   = 8'h00
+) (
     input  logic        clk,
     input  logic        rst_n,
 
@@ -126,7 +129,39 @@ module uart_proto_v3 (
     input  logic [15:0] underrun_cnt_a,
     input  logic [15:0] underrun_cnt_b,
     input  logic [31:0] clip_cnt_total,
-    input  logic [31:0] max_cyc_in_frame
+    input  logic [31:0] max_cyc_in_frame,
+
+    // Phase 5A / 6 Audio Config, Soft-Limiter, VU Meters & 256-pt FFT Spectrum
+    output logic        cfg_i2s_enable,
+    output logic        cfg_i2s_mute,
+    output logic        cfg_i2s_swap_bck_data,
+    output logic        cfg_i2s_test_tone,
+    output logic        cfg_audio_pace_mode,
+    output logic        cfg_limiter_enable,
+    output logic        cfg_clear_i2s_err_pulse,
+
+    input  logic        pll2_lock,
+    input  logic [15:0] i2s_underrun_cnt,
+    input  logic [15:0] i2s_overflow_cnt,
+    input  logic [15:0] limiter_gr_cur_q15,
+
+    output logic        vu_read_clear_pulse,
+    input  logic [15:0] vu_peak_a_q15,
+    input  logic [15:0] vu_peak_b_q15,
+    input  logic [15:0] vu_peak_ml_q15,
+    input  logic [15:0] vu_peak_mr_q15,
+    input  logic [15:0] vu_rms_a_q15,
+    input  logic [15:0] vu_rms_b_q15,
+    input  logic [15:0] vu_rms_ml_q15,
+    input  logic [15:0] vu_rms_mr_q15,
+    input  logic [3:0]  vu_clip_flags,
+    input  logic [15:0] vu_gr_min_q15,
+
+    output logic [4:0]  spec_rd_idx,
+    input  logic [7:0]  spec_rd_val,
+    input  logic [15:0] fft_frame_cnt,
+    input  logic        fft_busy,
+    input  logic        fft_valid_seen
 );
 
     // Command opcodes
@@ -140,6 +175,9 @@ module uart_proto_v3 (
     localparam logic [7:0] CMD_REC_CMD            = 8'h13;
     localparam logic [7:0] CMD_READ_EVENT_LOG     = 8'h14;
     localparam logic [7:0] CMD_STATUS             = 8'h15;
+    localparam logic [7:0] CMD_SET_AUDIO_CFG      = 8'h16;
+    localparam logic [7:0] CMD_GET_METERS         = 8'h17;
+    localparam logic [7:0] CMD_GET_SPECTRUM       = 8'h18;
     localparam logic [7:0] RSP_NACK               = 8'hFF;
 
     localparam int MAX_RX_PAYLOAD = 4112;
@@ -178,19 +216,20 @@ module uart_proto_v3 (
     end
 
     // Pending control command queue (16 entries x 4 32-bit words)
-    localparam logic [1:0] PQ_MIXER = 2'd0;
-    localparam logic [1:0] PQ_DSP   = 2'd1;
-    localparam logic [1:0] PQ_DECK  = 2'd2;
-    localparam logic [1:0] PQ_REC   = 2'd3;
+    localparam logic [2:0] PQ_MIXER     = 3'd0;
+    localparam logic [2:0] PQ_DSP       = 3'd1;
+    localparam logic [2:0] PQ_DECK      = 3'd2;
+    localparam logic [2:0] PQ_REC       = 3'd3;
+    localparam logic [2:0] PQ_AUDIO_CFG = 3'd4;
 
-    logic [1:0]  pq_kind [0:15];
+    logic [2:0]  pq_kind [0:15];
     logic [31:0] pq_w1   [0:15];
     logic [31:0] pq_w2   [0:15];
     logic [31:0] pq_w3   [0:15];
     logic [3:0]  pq_wr_ptr, pq_rd_ptr;
     logic [4:0]  pq_count;
     logic        pq_push, pq_pop;
-    logic [1:0]  pq_push_kind;
+    logic [2:0]  pq_push_kind;
     logic [31:0] pq_push_w1, pq_push_w2, pq_push_w3;
 
     always_ff @(posedge clk or negedge rst_n) begin
@@ -292,6 +331,14 @@ module uart_proto_v3 (
             rec_stop_pulse     <= 1'b0;
             ev_clear           <= 1'b0;
 
+            cfg_i2s_enable          <= 1'b1;
+            cfg_i2s_mute            <= 1'b0;
+            cfg_i2s_swap_bck_data   <= 1'b0;
+            cfg_i2s_test_tone       <= 1'b0;
+            cfg_audio_pace_mode     <= 1'b0;
+            cfg_limiter_enable      <= 1'b0;
+            cfg_clear_i2s_err_pulse <= 1'b0;
+
             snap_idx          <= 4'd0;
             snap_f0_wr        <= 1'b0;
             snap_f0_ev_w1     <= 32'd0;
@@ -300,19 +347,20 @@ module uart_proto_v3 (
             cmd_ev_wr         <= 1'b0;
             cmd_ev_data       <= 128'd0;
         end else begin
-            pq_pop           <= 1'b0;
-            frame_start      <= 1'b0;
-            snap_all_now     <= 1'b0;
-            clear_dsp_pends  <= 1'b0;
-            a_dsp_clear_pend <= 1'b0;
-            b_dsp_clear_pend <= 1'b0;
-            deck_cmd_valid   <= 1'b0;
-            rec_arm_pulse   <= 1'b0;
-            rec_start_pulse <= 1'b0;
-            rec_stop_pulse  <= 1'b0;
-            ev_clear        <= 1'b0;
-            snap_f0_wr      <= 1'b0;
-            cmd_ev_wr       <= 1'b0;
+            pq_pop                  <= 1'b0;
+            frame_start             <= 1'b0;
+            snap_all_now            <= 1'b0;
+            clear_dsp_pends         <= 1'b0;
+            a_dsp_clear_pend        <= 1'b0;
+            b_dsp_clear_pend        <= 1'b0;
+            deck_cmd_valid          <= 1'b0;
+            rec_arm_pulse           <= 1'b0;
+            rec_start_pulse         <= 1'b0;
+            rec_stop_pulse          <= 1'b0;
+            ev_clear                <= 1'b0;
+            cfg_clear_i2s_err_pulse <= 1'b0;
+            snap_f0_wr              <= 1'b0;
+            cmd_ev_wr               <= 1'b0;
 
             if (tick_48k) begin
                 tick_pending <= 1'b1;
@@ -335,7 +383,7 @@ module uart_proto_v3 (
                     if (pq_count == 5'd0) begin
                         dr_state <= DR_SETTLE;
                     end else begin
-                        logic [1:0]  k;
+                        logic [2:0]  k;
                         /* verilator lint_off UNUSEDSIGNAL */
                         logic [31:0] w1;
                         /* verilator lint_on UNUSEDSIGNAL */
@@ -425,6 +473,21 @@ module uart_proto_v3 (
                                     default: begin end
                                 endcase
                             end
+                            PQ_AUDIO_CFG: begin
+                                logic [7:0] a_flags, a_mask;
+                                a_flags = w1[15:8];
+                                a_mask  = (w1[23:16] == 8'h00) ? 8'hFF : w1[23:16];
+                                if (a_mask[0]) cfg_i2s_enable        <= a_flags[0];
+                                if (a_mask[1]) cfg_i2s_mute          <= a_flags[1];
+                                if (a_mask[2]) cfg_i2s_swap_bck_data <= a_flags[2];
+                                if (a_mask[3]) cfg_i2s_test_tone     <= a_flags[3];
+                                if (a_mask[4]) cfg_audio_pace_mode   <= a_flags[4];
+                                if (a_mask[5]) cfg_limiter_enable    <= a_flags[5];
+                                if (a_mask[6] && a_flags[6]) cfg_clear_i2s_err_pulse <= 1'b1;
+                                cmd_ev_wr   <= 1'b1;
+                                cmd_ev_data <= {32'd0, 32'd0, 8'h00, a_mask, a_flags, 8'h04, rec_frames};
+                            end
+                            default: begin end
                         endcase
                     end
                 end
@@ -511,14 +574,23 @@ module uart_proto_v3 (
                             snap_f0_ev_w2 <= 32'd0;
                             snap_f0_ev_w3 <= 32'd0;
                         end
-                        default: begin
+                        4'd14: begin
                             snap_f0_ev_w1 <= {8'h00, 8'd1, (b_playing ? 8'h01 : 8'h02), 8'h03};
                             snap_f0_ev_w2 <= 32'd0;
                             snap_f0_ev_w3 <= 32'd0;
                         end
+                        default: begin
+                            if (cfg_limiter_enable) begin
+                                snap_f0_ev_w1 <= {8'h00, 8'h20, 8'h20, 8'h04}; // EV_AUDIO_CFG limiter=1
+                                snap_f0_ev_w2 <= 32'd0;
+                                snap_f0_ev_w3 <= 32'd0;
+                            end else begin
+                                snap_f0_wr <= 1'b0;
+                            end
+                        end
                     endcase
 
-                    if (snap_idx == 4'd14) begin
+                    if (snap_idx == 4'd15) begin
                         // Resume draining any remaining queued commands after START_REC
                         dr_state <= (pq_count != 5'd0) ? DR_POP : DR_SETTLE;
                     end else begin
@@ -592,7 +664,10 @@ module uart_proto_v3 (
         EX_CRC32_DONE    = 5'd16,
         EX_EV_PREP       = 5'd17,
         EX_STATUS_PREP   = 5'd18,
-        EX_TX_FETCH1     = 5'd19
+        EX_TX_FETCH1     = 5'd19,
+        EX_METERS_PREP   = 5'd20,
+        EX_SPECTRUM_PREP = 5'd21,
+        EX_TX_INIT       = 5'd22
     } ex_state_t;
 
     typedef enum logic [3:0] {
@@ -604,10 +679,12 @@ module uart_proto_v3 (
         TXK_EV_EMPTY  = 4'd5,
         TXK_STATUS    = 4'd6,
         TXK_STREAM    = 4'd7,
-        TXK_EV        = 4'd8
+        TXK_EV        = 4'd8,
+        TXK_METERS    = 4'd9,
+        TXK_SPECTRUM  = 4'd10
     } tx_kind_t;
 
-    ex_state_t ex_state;
+    (* syn_maxfan = 32 *) ex_state_t ex_state;
     ex_state_t tx_next_state;
     tx_kind_t  tx_kind;
 
@@ -639,14 +716,31 @@ module uart_proto_v3 (
     logic [31:0]  tx_w0, tx_w1;
     logic [5:0]   tx_idx, tx_raw_len, tx_total_len;
     logic [15:0]  tx_crc_acc;
-    logic [7:0]   tx_st_lo_r, tx_st_hi_r, tx_hdr_crc_r, tx_pay_r;
-    logic         tx_use_st_lo_r, tx_use_st_hi_r, tx_use_hdr_crc_r;
+    logic [7:0]   tx_st_lo_r, tx_st_hi_r, tx_hdr_crc_r, tx_pay_r, tx_meters_r;
+    logic         tx_use_st_lo_r, tx_use_st_hi_r, tx_use_hdr_crc_r, tx_use_meters_r, tx_use_spec_r;
     logic         tx_adv_stream_r, tx_adv_ev_r;
+    logic         meters_no_clear_r;
     logic [31:0]  stream_word_reg;
     logic [1:0]   stream_byte_sel;
     logic [127:0] ev_shift_reg;
     logic [3:0]   ev_byte_sel;
     logic [15:0]  err_flags_r;
+    logic         pll2_lock_r;
+    logic [10:0]  ev_count_r;
+    logic         wr_len_bad_r, small_w1_zero_r, small_w1_lo_zero_r, pq_full_r, p0_req_ready_r;
+
+    // Atomic snapshots for CMD_GET_METERS and CMD_GET_SPECTRUM
+    logic [15:0]  m_snap_pk_a, m_snap_pk_b, m_snap_pk_ml, m_snap_pk_mr;
+    logic [15:0]  m_snap_rms_a, m_snap_rms_b, m_snap_rms_ml, m_snap_rms_mr;
+    logic [15:0]  m_snap_gr_cur, m_snap_gr_min;
+    logic [7:0]   m_snap_clip, m_snap_acfg;
+    logic [15:0]  m_snap_underrun, m_snap_overflow, m_snap_fft_cnt;
+    logic [31:0]  m_snap_rec_frames, m_snap_a_pos, m_snap_b_pos;
+
+    logic [15:0]  spec_snap_frame_cnt, spec_snap_gr;
+    logic [7:0]   spec_snap_flags, spec_snap_clips;
+
+    assign spec_rd_idx = (tx_idx >= 6'd13) ? 5'(tx_idx - 6'd13) : 5'd0;
 
     // Helpers for little-endian extraction from rx_small_buf
     wire [31:0] small_w0 = {rx_small_buf[3],  rx_small_buf[2],  rx_small_buf[1],  rx_small_buf[0]};
@@ -715,7 +809,7 @@ module uart_proto_v3 (
             tx_next_state      <= EX_IDLE;
             tx_kind            <= TXK_SHORT2;
             pq_push            <= 1'b0;
-            pq_push_kind       <= 2'd0;
+            pq_push_kind       <= 3'd0;
             pq_push_w1         <= 32'd0;
             pq_push_w2         <= 32'd0;
             pq_push_w3         <= 32'd0;
@@ -767,11 +861,15 @@ module uart_proto_v3 (
             tx_st_hi_r         <= 8'd0;
             tx_hdr_crc_r       <= 8'd0;
             tx_pay_r           <= 8'd0;
+            tx_meters_r        <= 8'd0;
             tx_use_st_lo_r     <= 1'b0;
             tx_use_st_hi_r     <= 1'b0;
             tx_use_hdr_crc_r   <= 1'b0;
+            tx_use_meters_r    <= 1'b0;
+            tx_use_spec_r      <= 1'b0;
             tx_adv_stream_r    <= 1'b0;
             tx_adv_ev_r        <= 1'b0;
+            meters_no_clear_r  <= 1'b0;
             tx_w0              <= 32'd0;
             tx_w1              <= 32'd0;
             tx_idx             <= 6'd0;
@@ -783,12 +881,51 @@ module uart_proto_v3 (
             ev_shift_reg       <= 128'd0;
             ev_byte_sel        <= 4'd0;
             err_flags_r        <= 16'd0;
+            pll2_lock_r        <= 1'b0;
+            ev_count_r         <= 11'd0;
+            wr_len_bad_r       <= 1'b1;
+            small_w1_zero_r    <= 1'b1;
+            small_w1_lo_zero_r <= 1'b1;
+            pq_full_r          <= 1'b0;
+            p0_req_ready_r     <= 1'b0;
+            vu_read_clear_pulse <= 1'b0;
+            m_snap_pk_a        <= 16'd0;
+            m_snap_pk_b        <= 16'd0;
+            m_snap_pk_ml       <= 16'd0;
+            m_snap_pk_mr       <= 16'd0;
+            m_snap_rms_a       <= 16'd0;
+            m_snap_rms_b       <= 16'd0;
+            m_snap_rms_ml      <= 16'd0;
+            m_snap_rms_mr      <= 16'd0;
+            m_snap_gr_cur      <= 16'h8000;
+            m_snap_gr_min      <= 16'h8000;
+            m_snap_clip        <= 8'd0;
+            m_snap_acfg        <= 8'd0;
+            m_snap_underrun    <= 16'd0;
+            m_snap_overflow    <= 16'd0;
+            m_snap_fft_cnt     <= 16'd0;
+            m_snap_rec_frames  <= 32'd0;
+            m_snap_a_pos       <= 32'd0;
+            m_snap_b_pos       <= 32'd0;
+            spec_snap_frame_cnt <= 16'd0;
+            spec_snap_gr       <= 16'h8000;
+            spec_snap_flags    <= 8'd0;
+            spec_snap_clips    <= 8'd0;
             tx_fifo_wr_en      <= 1'b0;
             tx_fifo_wr_data    <= 8'd0;
         end else begin
             // Default 1-cycle strobes
-            sdram_init_done_r <= sdram_init_done;
-            rx_pkt_ready      <= 1'b0;
+            sdram_init_done_r   <= sdram_init_done;
+            pll2_lock_r         <= pll2_lock;
+            ev_count_r          <= ev_count;
+            wr_len_bad_r        <= !sdram_init_done_r || ({rx_small_buf[5], rx_small_buf[4]} == 16'd0) ||
+                                   ({rx_small_buf[5], rx_small_buf[4]} > 16'd4096) || (rx_small_buf[4][1:0] != 2'd0);
+            small_w1_zero_r     <= (small_w1 == 32'd0);
+            small_w1_lo_zero_r  <= (small_w1[15:0] == 16'd0);
+            pq_full_r           <= (pq_count >= 5'd16);
+            p0_req_ready_r      <= p0_req_valid && p0_req_ready;
+            vu_read_clear_pulse <= 1'b0;
+            rx_pkt_ready        <= 1'b0;
             rx_pkt_bad_crc <= 1'b0;
             rx_sec_wr_en   <= 1'b0;
             ex_sec_wr_en   <= 1'b0;
@@ -908,15 +1045,11 @@ module uart_proto_v3 (
                         tx_arg1       <= 8'h01; // ERR_BAD_CRC
                         tx_raw_len    <= 6'd9;
                         tx_total_len  <= 6'd11;
-                        tx_idx        <= 6'd0;
-                        tx_crc_acc    <= 16'hFFFF;
                         tx_next_state <= EX_IDLE;
-                        ex_state      <= EX_TX_FETCH0;
+                        ex_state      <= EX_TX_INIT;
                     end else if (rx_pkt_ready) begin
                         tx_seq_reg    <= rx_seq;
                         tx_rsp_cmd    <= rx_cmd | 8'h80;
-                        tx_idx        <= 6'd0;
-                        tx_crc_acc    <= 16'hFFFF;
                         tx_w0         <= 32'd0;
                         tx_w1         <= small_w0;
                         tx_next_state <= EX_IDLE;
@@ -927,23 +1060,21 @@ module uart_proto_v3 (
                                 tx_pay_len   <= 16'd12;
                                 tx_raw_len   <= 6'd19;
                                 tx_total_len <= 6'd21;
-                                ex_state     <= EX_TX_FETCH0;
+                                ex_state     <= EX_TX_INIT;
                             end
 
                             CMD_SDRAM_WRITE_SECTOR: begin
-                                logic [15:0] byte_len_req;
-                                byte_len_req = {rx_small_buf[5], rx_small_buf[4]};
-                                if (!sdram_init_done_r || (byte_len_req == 16'd0) || (byte_len_req > 16'd4096) || (byte_len_req[1:0] != 2'd0)) begin
+                                if (wr_len_bad_r) begin
                                     tx_kind      <= TXK_WR_RSP;
                                     tx_pay_len   <= 16'd8;
                                     tx_arg0      <= 8'h02; // ERR_BAD_PARAM
                                     tx_raw_len   <= 6'd15;
                                     tx_total_len <= 6'd17;
-                                    ex_state     <= EX_TX_FETCH0;
+                                    ex_state     <= EX_TX_INIT;
                                 end else begin
                                     op_addr_w        <= small_w0;
-                                    op_rem_words     <= {18'd0, byte_len_req[15:2]};
-                                    op_written_words <= {2'd0, byte_len_req[15:2]};
+                                    op_rem_words     <= {18'd0, rx_small_buf[5], rx_small_buf[4][7:2]};
+                                    op_written_words <= {2'd0, rx_small_buf[5], rx_small_buf[4][7:2]};
                                     op_cur_offset    <= 32'd0;
                                     ex_sec_rd_addr   <= 10'd0;
                                     wr_sec_idx       <= 10'd0;
@@ -960,13 +1091,13 @@ module uart_proto_v3 (
                                 crc_buf_idx   <= 10'd0;
                                 crc_buf_words <= 10'd0;
                                 crc_b_idx     <= 2'd0;
-                                if (!sdram_init_done_r || (small_w1 == 32'd0)) begin
+                                if (!sdram_init_done_r || small_w1_zero_r) begin
                                     tx_kind      <= TXK_CRC32_RSP;
                                     tx_pay_len   <= 16'd8;
-                                    tx_arg0      <= (small_w1 == 32'd0) ? 8'h00 : 8'h02;
+                                    tx_arg0      <= small_w1_zero_r ? 8'h00 : 8'h02;
                                     tx_raw_len   <= 6'd15;
                                     tx_total_len <= 6'd17;
-                                    ex_state     <= EX_TX_FETCH0;
+                                    ex_state     <= EX_TX_INIT;
                                 end else begin
                                     ex_state    <= EX_SDRAM_RD_PREP;
                                     op_is_crc32 <= 1'b1;
@@ -980,19 +1111,19 @@ module uart_proto_v3 (
                                 op_is_crc32    <= 1'b0;
                                 stream_pkt_seq <= rx_seq;
                                 stream_gap_us  <= small_w1[31:16];
-                                if (!sdram_init_done_r || (small_w1[15:0] == 16'd0)) begin
+                                if (!sdram_init_done_r || small_w1_lo_zero_r) begin
                                     tx_kind      <= TXK_RD_ERR;
                                     tx_pay_len   <= 16'd4;
                                     tx_raw_len   <= 6'd11;
                                     tx_total_len <= 6'd13;
-                                    ex_state     <= EX_TX_FETCH0;
+                                    ex_state     <= EX_TX_INIT;
                                 end else begin
                                     ex_state <= EX_SDRAM_RD_PREP;
                                 end
                             end
 
                             CMD_SET_CTRL: begin
-                                if (pq_count < 5'd16) begin
+                                if (!pq_full_r) begin
                                     pq_push      <= 1'b1;
                                     pq_push_kind <= PQ_MIXER;
                                     pq_push_w1   <= {16'd0, rx_small_buf[0], 8'h00};
@@ -1008,11 +1139,11 @@ module uart_proto_v3 (
                                 tx_arg1      <= CMD_SET_CTRL;
                                 tx_raw_len   <= 6'd9;
                                 tx_total_len <= 6'd11;
-                                ex_state     <= EX_TX_FETCH0;
+                                ex_state     <= EX_TX_INIT;
                             end
 
                             CMD_SET_DECK_DSP: begin
-                                if (pq_count < 5'd16) begin
+                                if (!pq_full_r) begin
                                     pq_push      <= 1'b1;
                                     pq_push_kind <= PQ_DSP;
                                     pq_push_w1   <= {rx_small_buf[1], {7'd0, rx_small_buf[0][0]}, rx_small_buf[0], 8'h00};
@@ -1028,11 +1159,11 @@ module uart_proto_v3 (
                                 tx_arg1      <= CMD_SET_DECK_DSP;
                                 tx_raw_len   <= 6'd9;
                                 tx_total_len <= 6'd11;
-                                ex_state     <= EX_TX_FETCH0;
+                                ex_state     <= EX_TX_INIT;
                             end
 
                             CMD_DECK_CMD: begin
-                                if (pq_count < 5'd16) begin
+                                if (!pq_full_r) begin
                                     pq_push      <= 1'b1;
                                     pq_push_kind <= PQ_DECK;
                                     pq_push_w1   <= {rx_small_buf[2], {7'd0, rx_small_buf[0][0]}, rx_small_buf[1], 8'h00};
@@ -1048,11 +1179,11 @@ module uart_proto_v3 (
                                 tx_arg1      <= CMD_DECK_CMD;
                                 tx_raw_len   <= 6'd9;
                                 tx_total_len <= 6'd11;
-                                ex_state     <= EX_TX_FETCH0;
+                                ex_state     <= EX_TX_INIT;
                             end
 
                             CMD_REC_CMD: begin
-                                if (pq_count < 5'd16) begin
+                                if (!pq_full_r) begin
                                     pq_push      <= 1'b1;
                                     pq_push_kind <= PQ_REC;
                                     pq_push_w1   <= {16'd0, rx_small_buf[0], 8'h00};
@@ -1068,7 +1199,7 @@ module uart_proto_v3 (
                                 tx_arg1      <= CMD_REC_CMD;
                                 tx_raw_len   <= 6'd9;
                                 tx_total_len <= 6'd11;
-                                ex_state     <= EX_TX_FETCH0;
+                                ex_state     <= EX_TX_INIT;
                             end
 
                             CMD_READ_EVENT_LOG: begin
@@ -1083,6 +1214,35 @@ module uart_proto_v3 (
                                 ex_state    <= EX_STATUS_PREP;
                             end
 
+                            CMD_SET_AUDIO_CFG: begin
+                                if (!pq_full_r) begin
+                                    pq_push      <= 1'b1;
+                                    pq_push_kind <= PQ_AUDIO_CFG;
+                                    pq_push_w1   <= {8'd0, rx_small_buf[1], rx_small_buf[0], 8'h00};
+                                    pq_push_w2   <= 32'd0;
+                                    pq_push_w3   <= 32'd0;
+                                    tx_arg0      <= 8'h00;
+                                end else begin
+                                    tx_rsp_cmd   <= RSP_NACK;
+                                    tx_arg0      <= 8'h02;
+                                end
+                                tx_kind      <= TXK_SHORT2;
+                                tx_pay_len   <= 16'd2;
+                                tx_arg1      <= CMD_SET_AUDIO_CFG;
+                                tx_raw_len   <= 6'd9;
+                                tx_total_len <= 6'd11;
+                                ex_state     <= EX_TX_INIT;
+                            end
+
+                            CMD_GET_METERS: begin
+                                meters_no_clear_r <= (rx_len >= 16'd1) && rx_small_buf[0][0];
+                                ex_state          <= EX_METERS_PREP;
+                            end
+
+                            CMD_GET_SPECTRUM: begin
+                                ex_state          <= EX_SPECTRUM_PREP;
+                            end
+
                             default: begin
                                 tx_kind      <= TXK_SHORT2;
                                 tx_rsp_cmd   <= RSP_NACK;
@@ -1091,7 +1251,7 @@ module uart_proto_v3 (
                                 tx_arg1      <= 8'h03; // UNKNOWN_CMD
                                 tx_raw_len   <= 6'd9;
                                 tx_total_len <= 6'd11;
-                                ex_state     <= EX_TX_FETCH0;
+                                ex_state     <= EX_TX_INIT;
                             end
                         endcase
                     end
@@ -1108,10 +1268,8 @@ module uart_proto_v3 (
                         tx_w0         <= {16'd0, op_written_words};
                         tx_raw_len    <= 6'd15;
                         tx_total_len  <= 6'd17;
-                        tx_idx        <= 6'd0;
-                        tx_crc_acc    <= 16'hFFFF;
                         tx_next_state <= EX_IDLE;
-                        ex_state      <= EX_TX_FETCH0;
+                        ex_state      <= EX_TX_INIT;
                     end else begin
                         p0_next_blen_r <= calc_p0_burst(op_addr_w[7:0], op_rem_words);
                         wr_sec_idx     <= op_cur_offset[9:0];
@@ -1129,7 +1287,7 @@ module uart_proto_v3 (
                     p0_req_len       <= p0_next_blen_r;
                     p0_ack_idx       <= 7'd0;
                     p0_wdqm          <= 4'b0000;
-                    if (p0_req_valid && p0_req_ready) begin
+                    if (p0_req_ready_r) begin
                         p0_req_valid    <= 1'b0;
                         ex_in_wr_wait_r <= 1'b1;
                         ex_state        <= EX_SDRAM_WR_WAIT;
@@ -1175,7 +1333,7 @@ module uart_proto_v3 (
                     p0_req_addr      <= op_addr_w[20:0];
                     p0_req_len       <= p0_next_blen_r;
                     p0_ack_idx       <= 7'd0;
-                    if (p0_req_valid && p0_req_ready) begin
+                    if (p0_req_ready_r) begin
                         p0_req_valid <= 1'b0;
                         ex_state     <= EX_SDRAM_RD_WAIT;
                     end
@@ -1233,10 +1391,8 @@ module uart_proto_v3 (
                     tx_w0         <= op_crc32_acc ^ 32'hFFFFFFFF;
                     tx_raw_len    <= 6'd15;
                     tx_total_len  <= 6'd17;
-                    tx_idx        <= 6'd0;
-                    tx_crc_acc    <= 16'hFFFF;
                     tx_next_state <= EX_IDLE;
-                    ex_state      <= EX_TX_FETCH0;
+                    ex_state      <= EX_TX_INIT;
                 end
 
                 // ---------------------------------------------------------
@@ -1266,9 +1422,7 @@ module uart_proto_v3 (
                         tx_next_state <= EX_IDLE;
                     end
                     tx_kind    <= TXK_STREAM;
-                    tx_idx     <= 6'd0;
-                    tx_crc_acc <= 16'hFFFF;
-                    ex_state   <= EX_TX_FETCH0;
+                    ex_state   <= EX_TX_INIT;
                 end
 
                 EX_STREAM_GAP: begin
@@ -1285,20 +1439,15 @@ module uart_proto_v3 (
                 // Event Log Download (<= 2 events/pkt = 36 B payload = 45 B wire)
                 // ---------------------------------------------------------
                 EX_EV_PREP: begin
-                    if ((ev_req_s >= {5'd0, ev_count}) || (ev_req_n == 16'd0)) begin
+                    if ((ev_req_s >= {5'd0, ev_count_r}) || (ev_req_n == 16'd0)) begin
                         tx_kind       <= TXK_EV_EMPTY;
-                        tx_seq_reg    <= stream_pkt_seq;
-                        tx_rsp_cmd    <= CMD_READ_EVENT_LOG | 8'h80;
                         tx_pay_len    <= 16'd4;
                         tx_raw_len    <= 6'd11;
                         tx_total_len  <= 6'd13;
-                        tx_idx        <= 6'd0;
-                        tx_crc_acc    <= 16'hFFFF;
-                        tx_next_state <= EX_IDLE;
-                        ex_state      <= EX_TX_FETCH0;
+                        ex_state      <= EX_TX_INIT;
                     end else begin
                         logic [10:0] avail, take_n;
-                        avail         = ev_count - ev_req_s[10:0];
+                        avail         = ev_count_r - ev_req_s[10:0];
                         take_n        = (ev_req_n < {5'd0, avail}) ? ev_req_n[10:0] : avail;
                         ev_dl_idx     <= ev_req_s[10:0];
                         ev_dl_rem     <= take_n;
@@ -1315,10 +1464,8 @@ module uart_proto_v3 (
                     tx_pay_len    <= 16'd48;
                     tx_raw_len    <= 6'd55;
                     tx_total_len  <= 6'd57;
-                    tx_idx        <= 6'd0;
-                    tx_crc_acc    <= 16'hFFFF;
                     tx_next_state <= EX_IDLE;
-                    ex_state      <= EX_TX_FETCH0;
+                    ex_state      <= EX_TX_INIT;
                 end
 
                 EX_EV_READ0: begin
@@ -1349,6 +1496,50 @@ module uart_proto_v3 (
                         tx_next_state <= EX_IDLE;
                     end
                     tx_kind    <= TXK_EV;
+                    ex_state   <= EX_TX_INIT;
+                end
+
+                EX_METERS_PREP: begin
+                    m_snap_pk_a       <= vu_peak_a_q15;
+                    m_snap_pk_b       <= vu_peak_b_q15;
+                    m_snap_pk_ml      <= vu_peak_ml_q15;
+                    m_snap_pk_mr      <= vu_peak_mr_q15;
+                    m_snap_rms_a      <= vu_rms_a_q15;
+                    m_snap_rms_b      <= vu_rms_b_q15;
+                    m_snap_rms_ml     <= vu_rms_ml_q15;
+                    m_snap_rms_mr     <= vu_rms_mr_q15;
+                    m_snap_gr_cur     <= limiter_gr_cur_q15;
+                    m_snap_gr_min     <= vu_gr_min_q15;
+                    m_snap_clip       <= {4'd0, vu_clip_flags};
+                    m_snap_acfg       <= {fft_valid_seen, pll2_lock_r, cfg_limiter_enable, cfg_audio_pace_mode,
+                                          cfg_i2s_test_tone, cfg_i2s_swap_bck_data, cfg_i2s_mute, cfg_i2s_enable};
+                    m_snap_underrun   <= i2s_underrun_cnt;
+                    m_snap_overflow   <= i2s_overflow_cnt;
+                    m_snap_fft_cnt    <= fft_frame_cnt;
+                    m_snap_rec_frames <= rec_frames;
+                    m_snap_a_pos      <= {10'd0, a_pos};
+                    m_snap_b_pos      <= {10'd0, b_pos};
+                    vu_read_clear_pulse <= !meters_no_clear_r;
+                    tx_kind           <= TXK_METERS;
+                    tx_pay_len        <= 16'd40;
+                    tx_raw_len        <= 6'd47;
+                    tx_total_len      <= 6'd49;
+                    ex_state          <= EX_TX_INIT;
+                end
+
+                EX_SPECTRUM_PREP: begin
+                    spec_snap_frame_cnt <= fft_frame_cnt;
+                    spec_snap_flags     <= {3'd0, pll2_lock_r, fft_busy, fft_valid_seen, cfg_limiter_enable, cfg_audio_pace_mode};
+                    spec_snap_clips     <= {4'd0, vu_clip_flags};
+                    spec_snap_gr        <= limiter_gr_cur_q15;
+                    tx_kind             <= TXK_SPECTRUM;
+                    tx_pay_len          <= 16'd38;
+                    tx_raw_len          <= 6'd45;
+                    tx_total_len        <= 6'd47;
+                    ex_state            <= EX_TX_INIT;
+                end
+
+                EX_TX_INIT: begin
                     tx_idx     <= 6'd0;
                     tx_crc_acc <= 16'hFFFF;
                     ex_state   <= EX_TX_FETCH0;
@@ -1371,8 +1562,8 @@ module uart_proto_v3 (
                         6'd16:   tx_st_lo_r <= rec_crc32[15:8];
                         6'd17:   tx_st_lo_r <= rec_crc32[23:16];
                         6'd18:   tx_st_lo_r <= rec_crc32[31:24];
-                        6'd19:   tx_st_lo_r <= ev_count[7:0];
-                        6'd20:   tx_st_lo_r <= {5'd0, ev_count[10:8]};
+                        6'd19:   tx_st_lo_r <= ev_count_r[7:0];
+                        6'd20:   tx_st_lo_r <= {5'd0, ev_count_r[10:8]};
                         6'd21:   tx_st_lo_r <= ev_overflow_cnt[7:0];
                         6'd22:   tx_st_lo_r <= ev_overflow_cnt[15:8];
                         6'd23:   tx_st_lo_r <= rec_ovf_cnt[7:0];
@@ -1413,8 +1604,54 @@ module uart_proto_v3 (
                     tx_use_hdr_crc_r <= (tx_idx < 6'd7) || (tx_idx >= tx_raw_len);
                     tx_use_st_lo_r   <= (tx_kind == TXK_STATUS) && (tx_idx >= 6'd7) && (tx_idx <= 6'd30);
                     tx_use_st_hi_r   <= (tx_kind == TXK_STATUS) && (tx_idx >= 6'd31) && (tx_idx < tx_raw_len);
+                    tx_use_meters_r  <= (tx_kind == TXK_METERS) && (tx_idx >= 6'd7) && (tx_idx < tx_raw_len);
+                    tx_use_spec_r    <= (tx_kind == TXK_SPECTRUM) && (tx_idx >= 6'd13) && (tx_idx < tx_raw_len);
                     tx_adv_stream_r  <= (tx_kind == TXK_STREAM) && (tx_idx >= 6'd11) && (tx_idx < tx_raw_len);
                     tx_adv_ev_r      <= (tx_kind == TXK_EV)     && (tx_idx >= 6'd11) && (tx_idx < tx_raw_len);
+
+                    case (tx_idx)
+                        6'd7:    tx_meters_r <= m_snap_pk_a[7:0];
+                        6'd8:    tx_meters_r <= m_snap_pk_a[15:8];
+                        6'd9:    tx_meters_r <= m_snap_pk_b[7:0];
+                        6'd10:   tx_meters_r <= m_snap_pk_b[15:8];
+                        6'd11:   tx_meters_r <= m_snap_pk_ml[7:0];
+                        6'd12:   tx_meters_r <= m_snap_pk_ml[15:8];
+                        6'd13:   tx_meters_r <= m_snap_pk_mr[7:0];
+                        6'd14:   tx_meters_r <= m_snap_pk_mr[15:8];
+                        6'd15:   tx_meters_r <= m_snap_rms_a[7:0];
+                        6'd16:   tx_meters_r <= m_snap_rms_a[15:8];
+                        6'd17:   tx_meters_r <= m_snap_rms_b[7:0];
+                        6'd18:   tx_meters_r <= m_snap_rms_b[15:8];
+                        6'd19:   tx_meters_r <= m_snap_rms_ml[7:0];
+                        6'd20:   tx_meters_r <= m_snap_rms_ml[15:8];
+                        6'd21:   tx_meters_r <= m_snap_rms_mr[7:0];
+                        6'd22:   tx_meters_r <= m_snap_rms_mr[15:8];
+                        6'd23:   tx_meters_r <= m_snap_gr_cur[7:0];
+                        6'd24:   tx_meters_r <= m_snap_gr_cur[15:8];
+                        6'd25:   tx_meters_r <= m_snap_gr_min[7:0];
+                        6'd26:   tx_meters_r <= m_snap_gr_min[15:8];
+                        6'd27:   tx_meters_r <= m_snap_clip;
+                        6'd28:   tx_meters_r <= m_snap_acfg;
+                        6'd29:   tx_meters_r <= m_snap_underrun[7:0];
+                        6'd30:   tx_meters_r <= m_snap_underrun[15:8];
+                        6'd31:   tx_meters_r <= m_snap_overflow[7:0];
+                        6'd32:   tx_meters_r <= m_snap_overflow[15:8];
+                        6'd33:   tx_meters_r <= m_snap_fft_cnt[7:0];
+                        6'd34:   tx_meters_r <= m_snap_fft_cnt[15:8];
+                        6'd35:   tx_meters_r <= m_snap_rec_frames[7:0];
+                        6'd36:   tx_meters_r <= m_snap_rec_frames[15:8];
+                        6'd37:   tx_meters_r <= m_snap_rec_frames[23:16];
+                        6'd38:   tx_meters_r <= m_snap_rec_frames[31:24];
+                        6'd39:   tx_meters_r <= m_snap_a_pos[7:0];
+                        6'd40:   tx_meters_r <= m_snap_a_pos[15:8];
+                        6'd41:   tx_meters_r <= m_snap_a_pos[23:16];
+                        6'd42:   tx_meters_r <= m_snap_a_pos[31:24];
+                        6'd43:   tx_meters_r <= m_snap_b_pos[7:0];
+                        6'd44:   tx_meters_r <= m_snap_b_pos[15:8];
+                        6'd45:   tx_meters_r <= m_snap_b_pos[23:16];
+                        6'd46:   tx_meters_r <= m_snap_b_pos[31:24];
+                        default: tx_meters_r <= 8'd0;
+                    endcase
 
                     if (tx_idx < 6'd7) begin
                         case (tx_idx[2:0])
@@ -1443,11 +1680,12 @@ module uart_proto_v3 (
                                 6'd9:    tx_pay_r <= 8'h34;
                                 6'd10:   tx_pay_r <= 8'h00;
                                 6'd11:   tx_pay_r <= 8'd3;
-                                6'd12:   tx_pay_r <= 8'h40;
+                                6'd12:   tx_pay_r <= PING_PHASE_BYTE;
                                 6'd13:   tx_pay_r <= 8'd72;
                                 6'd14:   tx_pay_r <= {7'd0, sdram_init_done_r};
                                 6'd15:   tx_pay_r <= 8'd12;
                                 6'd16:   tx_pay_r <= 8'd48;
+                                6'd17:   tx_pay_r <= PING_CAP_BYTE;
                                 default: tx_pay_r <= 8'd0;
                             endcase
                         end
@@ -1503,6 +1741,17 @@ module uart_proto_v3 (
                                 default: tx_pay_r <= ev_shift_reg[7:0];
                             endcase
                         end
+                        TXK_SPECTRUM: begin
+                            case (tx_idx)
+                                6'd7:    tx_pay_r <= spec_snap_frame_cnt[7:0];
+                                6'd8:    tx_pay_r <= spec_snap_frame_cnt[15:8];
+                                6'd9:    tx_pay_r <= spec_snap_flags;
+                                6'd10:   tx_pay_r <= spec_snap_clips;
+                                6'd11:   tx_pay_r <= spec_snap_gr[7:0];
+                                6'd12:   tx_pay_r <= spec_snap_gr[15:8];
+                                default: tx_pay_r <= 8'd0;
+                            endcase
+                        end
                         default: tx_pay_r <= 8'd0;
                     endcase
                     ex_state <= EX_TX_FETCH1;
@@ -1512,6 +1761,8 @@ module uart_proto_v3 (
                     if (tx_use_hdr_crc_r)      tx_cur_byte <= tx_hdr_crc_r;
                     else if (tx_use_st_lo_r)   tx_cur_byte <= tx_st_lo_r;
                     else if (tx_use_st_hi_r)   tx_cur_byte <= tx_st_hi_r;
+                    else if (tx_use_meters_r)  tx_cur_byte <= tx_meters_r;
+                    else if (tx_use_spec_r)    tx_cur_byte <= spec_rd_val;
                     else                       tx_cur_byte <= tx_pay_r;
 
                     if (tx_adv_stream_r) begin

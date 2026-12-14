@@ -3,6 +3,7 @@
 #include "tangdeck_ref/fixed_point.hpp"
 #include "tangdeck_ref/mixer_core.hpp"
 #include "tangdeck_ref/param_smoother.hpp"
+#include "tangdeck_ref/soft_limiter.hpp"
 #include "tangdeck_ref/xfade_lut.hpp"
 #include "xfade_lut_data.hpp"
 
@@ -238,6 +239,61 @@ void test_phase4_deck_engine_and_replay() {
     CHECK(r1.mix_out.size() == 180U && r1.crc32 == r2.crc32);
 }
 
+void test_phase6_master_soft_limiter() {
+    MasterSoftLimiter lim;
+
+    // 1. Bypass parity when disabled (0-LSB passthrough across Q1.23)
+    lim.reset(false);
+    for (int32_t x = -8388608; x <= 8388607; x += 65535) {
+        const auto y = lim.process_sample(x, -x / 2);
+        bool c15 = false;
+        CHECK(y.l_q23 == x);
+        CHECK(y.r_q23 == -x / 2);
+        CHECK(y.q15.l == q23_to_q15(x, c15));
+        CHECK(y.gr_q15 == 0x8000U);
+    }
+
+    // 2. Unity below threshold (-3.011 dBFS = 5,931,008)
+    lim.reset(true);
+    for (int32_t x : {0, 100000, -5931008, 5931008}) {
+        const auto y = lim.process_sample(x, x / 2);
+        CHECK(y.gr_q15 == 0x8000U);
+        CHECK(y.l_q23 == x);
+    }
+
+    // 3. Monotonic soft compression above threshold, stereo-linked, no hard clip at 0 dBFS
+    int32_t prev_out = 0;
+    uint16_t prev_gr = 0x8000U;
+    for (int32_t x = 5931008; x <= 8388607; x += 131072) {
+        lim.reset(true);
+        const auto y = lim.process_sample(x, 0);
+        CHECK(y.l_q23 >= prev_out);
+        CHECK(y.l_q23 <= x);
+        CHECK(y.gr_q15 <= prev_gr);
+        CHECK(!y.clip_l && !y.clip_r);
+        prev_out = y.l_q23;
+        prev_gr  = y.gr_q15;
+    }
+    lim.reset(true);
+    const auto full = lim.process_sample(8388607, 1000000);
+    CHECK(full.gr_q15 == 29925U);
+    CHECK(full.l_q23 < 7700000 && full.l_q23 > 7600000);
+    // Stereo-linked: R receives exact same gain reduction as L
+    CHECK(full.r_q23 == rne_shift_s64(1000000LL * 29925LL, 15U));
+
+    // 4. Instant attack & smooth release
+    lim.reset(true);
+    const auto atk = lim.process_sample(8388607, 0);
+    CHECK(atk.gr_q15 == 29925U);
+    uint16_t g_prev = atk.gr_q15;
+    for (int i = 0; i < 1200; ++i) {
+        const auto rel = lim.process_sample(100000, 100000);
+        CHECK(rel.gr_q15 >= g_prev);
+        g_prev = rel.gr_q15;
+    }
+    CHECK(g_prev == 0x8000U);
+}
+
 }  // namespace
 
 int main() {
@@ -247,6 +303,7 @@ int main() {
     test_xfade_lut_and_null();
     test_phase3b_eq_filter_basics();
     test_phase4_deck_engine_and_replay();
+    test_phase6_master_soft_limiter();
     if (g_failures != 0) {
         std::cerr << g_failures << " unit test check(s) failed.\n";
         return 1;

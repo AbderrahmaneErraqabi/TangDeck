@@ -1,5 +1,5 @@
 param(
-    [ValidateSet("0", "1", "2", "3a_bench", "3a", "3b", "3c", "4a", "4")]
+    [ValidateSet("0", "1", "2", "3a_bench", "3a", "3b", "3c", "4a", "4", "5_6")]
     [string]$Phase = "0",
     [ValidateSet("All", "A", "B")]
     [string]$Config = "All",
@@ -53,12 +53,22 @@ function Invoke-GowinBuild {
 
 if ($Phase -eq "0") {
     $Tcl0 = Join-Path $Root "scripts\build_phase0_gowin.tcl"
-    $targets = if ($Config -eq "All") { @("B", "A") } else { @($Config) }
+    $targets = if ($Config -eq "All") { @("B", "A") } elseif ($Phase -eq "5_6") {
+    $Tcl56 = Join-Path $Root "scripts\build_phase5_6_gowin.tcl"
+    Write-Host "=== GOWIN PHASE 5A + 6 (72 MHz + rPLL #2 I2S + Limiter/VU/FFT256) ($ExtraMacros) ==="
+    $tclArgs = if ([string]::IsNullOrWhiteSpace($ExtraMacros)) { @($Root) } else { @($Root, $ExtraMacros) }
+    Invoke-GowinBuild -WorkDir (Join-Path $Root "artifacts\gowin_phase5_6_72m") -TclScript $Tcl56 -TclArgs $tclArgs
+} else { @($Config) }
     foreach ($t in $targets) {
         if ($t -eq "B") {
             Write-Host "=== GOWIN PHASE 0 CONFIG B (72.000 MHz rPLL) ==="
             Invoke-GowinBuild -WorkDir (Join-Path $Root "artifacts\gowin_phase0_72m") -TclScript $Tcl0 -TclArgs @($Root, "CFG_72M")
-        } else {
+        } elseif ($Phase -eq "5_6") {
+    $Tcl56 = Join-Path $Root "scripts\build_phase5_6_gowin.tcl"
+    Write-Host "=== GOWIN PHASE 5A + 6 (72 MHz + rPLL #2 I2S + Limiter/VU/FFT256) ($ExtraMacros) ==="
+    $tclArgs = if ([string]::IsNullOrWhiteSpace($ExtraMacros)) { @($Root) } else { @($Root, $ExtraMacros) }
+    Invoke-GowinBuild -WorkDir (Join-Path $Root "artifacts\gowin_phase5_6_72m") -TclScript $Tcl56 -TclArgs $tclArgs
+} else {
             Write-Host "=== GOWIN PHASE 0 CONFIG A (27.000 MHz) ==="
             Invoke-GowinBuild -WorkDir (Join-Path $Root "artifacts\gowin_phase0_27m") -TclScript $Tcl0 -TclArgs @($Root, "CFG_27M")
         }
@@ -90,11 +100,26 @@ if ($Phase -eq "0") {
 } elseif ($Phase -eq "4a") {
     $Tcl4a = Join-Path $Root "scripts\build_phase4a_gowin.tcl"
     Write-Host "=== GOWIN PHASE 4A GW2AR-18 8MB SDRAM ($ExtraMacros) ==="
+    $tclArgs = if ([string]::IsNullOrWhiteSpace($ExtraMacros)) { @($Root) } elseif ($Phase -eq "5_6") {
+    $Tcl56 = Join-Path $Root "scripts\build_phase5_6_gowin.tcl"
+    Write-Host "=== GOWIN PHASE 5A + 6 (72 MHz + rPLL #2 I2S + Limiter/VU/FFT256) ($ExtraMacros) ==="
     $tclArgs = if ([string]::IsNullOrWhiteSpace($ExtraMacros)) { @($Root) } else { @($Root, $ExtraMacros) }
+    Invoke-GowinBuild -WorkDir (Join-Path $Root "artifacts\gowin_phase5_6_72m") -TclScript $Tcl56 -TclArgs $tclArgs
+} else { @($Root, $ExtraMacros) }
     Invoke-GowinBuild -WorkDir (Join-Path $Root "artifacts\gowin_phase4a_72m") -TclScript $Tcl4a -TclArgs $tclArgs
+} elseif ($Phase -eq "5_6") {
+    $Tcl56 = Join-Path $Root "scripts\build_phase5_6_gowin.tcl"
+    Write-Host "=== GOWIN PHASE 5A + 6 (72 MHz + rPLL #2 I2S + Limiter/VU/FFT256) ($ExtraMacros) ==="
+    $tclArgs = if ([string]::IsNullOrWhiteSpace($ExtraMacros)) { @($Root) } else { @($Root, $ExtraMacros) }
+    Invoke-GowinBuild -WorkDir (Join-Path $Root "artifacts\gowin_phase5_6_72m") -TclScript $Tcl56 -TclArgs $tclArgs
 } else {
     $Tcl4 = Join-Path $Root "scripts\build_phase4_gowin.tcl"
     Write-Host "=== GOWIN PHASE 4 FULL DJ ENGINE ($ExtraMacros) ==="
+    $tclArgs = if ([string]::IsNullOrWhiteSpace($ExtraMacros)) { @($Root) } elseif ($Phase -eq "5_6") {
+    $Tcl56 = Join-Path $Root "scripts\build_phase5_6_gowin.tcl"
+    Write-Host "=== GOWIN PHASE 5A + 6 (72 MHz + rPLL #2 I2S + Limiter/VU/FFT256) ($ExtraMacros) ==="
     $tclArgs = if ([string]::IsNullOrWhiteSpace($ExtraMacros)) { @($Root) } else { @($Root, $ExtraMacros) }
+    Invoke-GowinBuild -WorkDir (Join-Path $Root "artifacts\gowin_phase5_6_72m") -TclScript $Tcl56 -TclArgs $tclArgs
+} else { @($Root, $ExtraMacros) }
     Invoke-GowinBuild -WorkDir (Join-Path $Root "artifacts\gowin_phase4_72m") -TclScript $Tcl4 -TclArgs $tclArgs
 }

@@ -9,6 +9,7 @@ add_library(tangdeck_ref STATIC
     src/tangdeck_ref.cpp
     src/dj_eq_filter.cpp
     src/deck_engine.cpp
+    src/soft_limiter.cpp
 )
 
 target_include_directories(tangdeck_ref

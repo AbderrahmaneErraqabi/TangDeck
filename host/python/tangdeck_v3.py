@@ -22,7 +22,27 @@ CMD_DECK_CMD = 0x12
 CMD_REC_CMD = 0x13
 CMD_READ_EVENT_LOG = 0x14
 CMD_STATUS = 0x15
+CMD_SET_AUDIO_CFG = 0x16
+CMD_GET_METERS = 0x17
+CMD_GET_SPECTRUM = 0x18
 RSP_NACK = 0xFF
+
+EV_MIXER_CTRL = 0x01
+EV_DECK_DSP = 0x02
+EV_DECK_CMD = 0x03
+EV_AUDIO_CFG = 0x04
+
+FFT_BAND_EDGES: Tuple[Tuple[int, int], ...] = (
+    (1, 1), (2, 2), (3, 3), (4, 4), (5, 5), (6, 6), (7, 7),
+    (8, 8), (9, 9), (10, 10), (11, 11), (12, 12), (13, 13), (14, 14),
+    (15, 16), (17, 18), (19, 20), (21, 22), (23, 24), (25, 26),
+    (27, 30), (31, 34), (35, 38), (39, 42),
+    (43, 50), (51, 58), (59, 66), (67, 74),
+    (75, 87), (88, 100), (101, 113), (114, 127),
+)
+FFT_BAND_CENTERS_HZ: Tuple[float, ...] = tuple(
+    0.5 * (lo + hi) * (48000.0 / 256.0) for lo, hi in FFT_BAND_EDGES
+)
 
 # Deck commands (EV_DECK_CMD sub_id)
 DECK_PLAY = 0x01
@@ -126,6 +146,57 @@ class HwEvent128:
 
     def to_dict(self) -> Dict[str, int]:
         return dataclasses.asdict(self)
+
+
+@dataclasses.dataclass
+class AudioMeters:
+    peak_a_q15: int
+    peak_b_q15: int
+    peak_ml_q15: int
+    peak_mr_q15: int
+    rms_a_q15: int
+    rms_b_q15: int
+    rms_ml_q15: int
+    rms_mr_q15: int
+    limiter_gr_cur_q15: int
+    limiter_gr_min_q15: int
+    clip_flags: int
+    audio_cfg_byte: int
+    i2s_underrun_cnt: int
+    i2s_overflow_cnt: int
+    fft_frame_cnt: int
+    rec_frames: int
+    a_pos: int
+    b_pos: int
+
+    @property
+    def pll2_lock(self) -> bool:
+        return bool(self.audio_cfg_byte & 0x40)
+
+    @property
+    def fft_valid_seen(self) -> bool:
+        return bool(self.audio_cfg_byte & 0x80)
+
+
+@dataclasses.dataclass
+class SpectrumFrame:
+    frame_cnt: int
+    flags: int
+    clip_flags: int
+    limiter_gr_cur_q15: int
+    bands: List[int]
+
+    @property
+    def pll2_lock(self) -> bool:
+        return bool(self.flags & 0x10)
+
+    @property
+    def fft_busy(self) -> bool:
+        return bool(self.flags & 0x08)
+
+    @property
+    def fft_valid_seen(self) -> bool:
+        return bool(self.flags & 0x04)
 
 
 class TangDeckV3:
@@ -481,6 +552,79 @@ class TangDeckV3:
                     events.append(HwEvent128(fidx, ev_t, sub, did, a0, w2, w3))
             idx += chunk_n
         return events
+
+    def set_audio_cfg(
+        self,
+        i2s_enable: Optional[bool] = None,
+        i2s_mute: Optional[bool] = None,
+        i2s_swap_bck_data: Optional[bool] = None,
+        i2s_test_tone: Optional[bool] = None,
+        audio_pace_mode: Optional[bool] = None,
+        limiter_enable: Optional[bool] = None,
+        clear_i2s_err: bool = False,
+    ) -> None:
+        flags = 0
+        mask = 0
+        bits = [
+            (0, i2s_enable),
+            (1, i2s_mute),
+            (2, i2s_swap_bck_data),
+            (3, i2s_test_tone),
+            (4, audio_pace_mode),
+            (5, limiter_enable),
+        ]
+        for bit, val in bits:
+            if val is not None:
+                mask |= (1 << bit)
+                if val:
+                    flags |= (1 << bit)
+        if clear_i2s_err:
+            mask |= 0x40
+            flags |= 0x40
+        if mask == 0:
+            return
+        pay = struct.pack("<BBH", flags & 0xFF, mask & 0xFF, 0)
+        self.request(CMD_SET_AUDIO_CFG, pay)
+
+    def get_meters(self, no_clear: bool = False) -> AudioMeters:
+        pay = struct.pack("<B", 1 if no_clear else 0)
+        _, _, rpay, _ = self.request(CMD_GET_METERS, pay)
+        if len(rpay) != 40:
+            raise RuntimeError(f"Unexpected CMD_GET_METERS payload len={len(rpay)}")
+        vals = struct.unpack("<10HBB3H3I", rpay)
+        return AudioMeters(
+            peak_a_q15=vals[0],
+            peak_b_q15=vals[1],
+            peak_ml_q15=vals[2],
+            peak_mr_q15=vals[3],
+            rms_a_q15=vals[4],
+            rms_b_q15=vals[5],
+            rms_ml_q15=vals[6],
+            rms_mr_q15=vals[7],
+            limiter_gr_cur_q15=vals[8],
+            limiter_gr_min_q15=vals[9],
+            clip_flags=vals[10],
+            audio_cfg_byte=vals[11],
+            i2s_underrun_cnt=vals[12],
+            i2s_overflow_cnt=vals[13],
+            fft_frame_cnt=vals[14],
+            rec_frames=vals[15],
+            a_pos=vals[16],
+            b_pos=vals[17],
+        )
+
+    def get_spectrum(self) -> SpectrumFrame:
+        _, _, rpay, _ = self.request(CMD_GET_SPECTRUM, b"")
+        if len(rpay) != 38:
+            raise RuntimeError(f"Unexpected CMD_GET_SPECTRUM payload len={len(rpay)}")
+        fcnt, flags, clips, gr = struct.unpack_from("<HBBH", rpay, 0)
+        return SpectrumFrame(
+            frame_cnt=fcnt,
+            flags=flags,
+            clip_flags=clips,
+            limiter_gr_cur_q15=gr,
+            bands=list(rpay[6:38]),
+        )
 
 
 def save_events_json(events: Sequence[HwEvent128], path: str) -> None:

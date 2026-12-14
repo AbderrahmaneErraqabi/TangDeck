@@ -5,6 +5,7 @@
 
 #include "tangdeck_ref/dj_eq_filter.hpp"
 #include "tangdeck_ref/fixed_point.hpp"
+#include "tangdeck_ref/soft_limiter.hpp"
 
 namespace tangdeck::ref {
 
@@ -15,6 +16,7 @@ inline constexpr uint32_t kSpeedMaxQ24   = 0x0128F5C3U; // ~1.16x in UQ8.24
 inline constexpr uint8_t kEvMixerCtrl = 0x01U;
 inline constexpr uint8_t kEvDeckDsp   = 0x02U;
 inline constexpr uint8_t kEvDeckCmd   = 0x03U;
+inline constexpr uint8_t kEvAudioCfg  = 0x04U;
 
 inline constexpr uint8_t kDeckCmdPlay     = 0x01U;
 inline constexpr uint8_t kDeckCmdPause    = 0x02U;
@@ -130,9 +132,14 @@ private:
 
 struct Phase4ReplayResult {
     std::vector<StereoQ15> mix_out;
-    uint32_t crc32  = 0;
-    uint64_t clip_l = 0;
-    uint64_t clip_r = 0;
+    std::vector<int32_t>   mix_l_q23;
+    std::vector<int32_t>   mix_r_q23;
+    std::vector<uint16_t>  gr_q15;
+    uint32_t crc32      = 0;
+    uint64_t clip_l     = 0;
+    uint64_t clip_r     = 0;
+    uint64_t lim_clip_l = 0;
+    uint64_t lim_clip_r = 0;
 };
 
 /// IEEE 802.3 CRC-32 over little-endian Q1.15 stereo frames (L_lo, L_hi, R_lo, R_hi).
@@ -154,9 +161,10 @@ public:
     ) noexcept;
 
 private:
-    DeckEngine      deck_a_;
-    DeckEngine      deck_b_;
-    Phase3bPipeline dsp_{6};
+    DeckEngine        deck_a_;
+    DeckEngine        deck_b_;
+    Phase3bPipeline   dsp_{6};
+    MasterSoftLimiter limiter_{};
 };
 
 }  // namespace tangdeck::ref

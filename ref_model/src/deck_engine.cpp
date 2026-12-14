@@ -175,6 +175,7 @@ void Phase4Engine::reset() noexcept {
     deck_a_.reset();
     deck_b_.reset();
     dsp_.reset();
+    limiter_.reset(false);
 }
 
 void Phase4Engine::apply_event(const HwEvent128& ev) noexcept {
@@ -234,6 +235,12 @@ void Phase4Engine::apply_event(const HwEvent128& ev) noexcept {
             default:
                 break;
         }
+    } else if (ev.ev_type == kEvAudioCfg) {
+        const uint8_t flags = ev.sub_id;
+        const uint8_t mask  = (ev.deck_id == 0U) ? 0xFFU : ev.deck_id;
+        if ((mask & 0x20U) != 0U) {
+            limiter_.set_enabled((flags & 0x20U) != 0U);
+        }
     }
 }
 
@@ -249,6 +256,9 @@ Phase4ReplayResult Phase4Engine::replay(
 
     Phase4ReplayResult res{};
     res.mix_out.resize(num_frames);
+    res.mix_l_q23.resize(num_frames);
+    res.mix_r_q23.resize(num_frames);
+    res.gr_q15.resize(num_frames);
 
     size_t ev_i = 0;
     for (uint32_t f = 0; f < num_frames; ++f) {
@@ -260,7 +270,18 @@ Phase4ReplayResult Phase4Engine::replay(
         const StereoQ15 sa = deck_a_.step_sample(false);
         const StereoQ15 sb = deck_b_.step_sample(false);
         const MixerOutput y = dsp_.process_sample(sa, sb, false);
-        res.mix_out[f] = y.master_q15;
+        const SoftLimiterOutput lim = limiter_.process_sample(
+            y.master_l_q23, y.master_r_q23, y.clip_l, y.clip_r);
+        res.mix_out[f]   = lim.q15;
+        res.mix_l_q23[f] = lim.l_q23;
+        res.mix_r_q23[f] = lim.r_q23;
+        res.gr_q15[f]    = lim.gr_q15;
+        if (lim.clip_l) {
+            ++res.lim_clip_l;
+        }
+        if (lim.clip_r) {
+            ++res.lim_clip_r;
+        }
     }
 
     res.crc32  = compute_stereo_crc32(res.mix_out);
