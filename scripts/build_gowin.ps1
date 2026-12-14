@@ -1,5 +1,5 @@
 param(
-    [ValidateSet("0", "1", "2", "3a_bench", "3a", "3b", "3c", "4a")]
+    [ValidateSet("0", "1", "2", "3a_bench", "3a", "3b", "3c", "4a", "4")]
     [string]$Phase = "0",
     [ValidateSet("All", "A", "B")]
     [string]$Config = "All",
@@ -87,9 +87,14 @@ if ($Phase -eq "0") {
     $Tcl3c = Join-Path $Root "scripts\build_phase3c_gowin.tcl"
     Write-Host "=== GOWIN PHASE 3C TIMING & 10-MIN STRESS ==="
     Invoke-GowinBuild -WorkDir (Join-Path $Root "artifacts\gowin_phase3c_72m") -TclScript $Tcl3c -TclArgs @($Root)
-} else {
+} elseif ($Phase -eq "4a") {
     $Tcl4a = Join-Path $Root "scripts\build_phase4a_gowin.tcl"
     Write-Host "=== GOWIN PHASE 4A GW2AR-18 8MB SDRAM ($ExtraMacros) ==="
     $tclArgs = if ([string]::IsNullOrWhiteSpace($ExtraMacros)) { @($Root) } else { @($Root, $ExtraMacros) }
     Invoke-GowinBuild -WorkDir (Join-Path $Root "artifacts\gowin_phase4a_72m") -TclScript $Tcl4a -TclArgs $tclArgs
+} else {
+    $Tcl4 = Join-Path $Root "scripts\build_phase4_gowin.tcl"
+    Write-Host "=== GOWIN PHASE 4 FULL DJ ENGINE ($ExtraMacros) ==="
+    $tclArgs = if ([string]::IsNullOrWhiteSpace($ExtraMacros)) { @($Root) } else { @($Root, $ExtraMacros) }
+    Invoke-GowinBuild -WorkDir (Join-Path $Root "artifacts\gowin_phase4_72m") -TclScript $Tcl4 -TclArgs $tclArgs
 }

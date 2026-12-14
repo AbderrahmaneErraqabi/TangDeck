@@ -1,3 +1,4 @@
+#include "tangdeck_ref/deck_engine.hpp"
 #include "tangdeck_ref/dj_eq_filter.hpp"
 #include "tangdeck_ref/fixed_point.hpp"
 #include "tangdeck_ref/mixer_core.hpp"
@@ -179,6 +180,64 @@ void test_phase3b_eq_filter_basics() {
     CHECK(atten_db < -18.0);
 }
 
+void test_phase4_deck_engine_and_replay() {
+    // 1. Unity passthrough at mu == 0
+    for (int i = -30000; i <= 30000; i += 2500) {
+        const int16_t y = hermite4_q15(-1000, static_cast<int16_t>(i), 5000, -3000, 0U);
+        CHECK(y == static_cast<int16_t>(i));
+    }
+
+    // 2. Unity 1.0x playback matches original track bit-for-bit
+    std::vector<StereoQ15> trk_a(256), trk_b(256);
+    for (size_t i = 0; i < 256; ++i) {
+        trk_a[i] = StereoQ15{static_cast<int16_t>((i * 173) % 20000 - 10000), static_cast<int16_t>(-((i * 97) % 15000))};
+        trk_b[i] = StereoQ15{static_cast<int16_t>(std::llround(12000.0 * std::sin(2.0 * 3.141592653589793 * 1000.0 * i / 48000.0))),
+                             static_cast<int16_t>(std::llround(12000.0 * std::cos(2.0 * 3.141592653589793 * 1000.0 * i / 48000.0)))};
+    }
+
+    DeckEngine da;
+    da.load_track(trk_a);
+    da.reset();
+    da.seek(0);
+    da.play();
+    for (size_t i = 0; i < 256; ++i) {
+        const StereoQ15 s = da.step_sample();
+        CHECK(s.l == trk_a[i].l && s.r == trk_a[i].r);
+    }
+
+    // 3. Varispeed 0.84x & 1.16x + seamless loop wrap + cue jump
+    da.reset();
+    da.set_cue(32);
+    da.set_loop(true, 32, 96);
+    da.set_speed(kSpeedMaxQ24, true);
+    da.jump_cue(true);
+    for (int i = 0; i < 400; ++i) {
+        (void)da.step_sample();
+        CHECK(da.int_pos() >= 32U && da.int_pos() < 96U);
+    }
+    da.set_speed(kSpeedMinQ24, false);
+    for (int i = 0; i < 1500; ++i) {
+        (void)da.step_sample();
+        CHECK(da.int_pos() >= 32U && da.int_pos() < 96U);
+    }
+    CHECK(da.speed_q24() == kSpeedMinQ24);
+
+    // 4. Phase4Engine event replay determinism
+    std::vector<HwEvent128> evs;
+    evs.push_back(HwEvent128{0, kEvMixerCtrl, 0x02, 0, 0, (0x8000U << 16) | 0x8000U, (0x8000U << 16) | 0x8000U});
+    evs.push_back(HwEvent128{0, kEvDeckCmd, kDeckCmdCfgSlot, 0, 0, 0, 256});
+    evs.push_back(HwEvent128{0, kEvDeckCmd, kDeckCmdCfgSlot, 1, 0, 0x080000, 256});
+    evs.push_back(HwEvent128{0, kEvDeckCmd, kDeckCmdPlay, 0, 0, 0, 0});
+    evs.push_back(HwEvent128{0, kEvDeckCmd, kDeckCmdPlay, 1, 0, 0, 0});
+    evs.push_back(HwEvent128{40, kEvDeckCmd, kDeckCmdSetSpeed, 1, 0, kSpeedMaxQ24, 0});
+    evs.push_back(HwEvent128{80, kEvDeckCmd, kDeckCmdSetLoop, 0, 1, 16, 80});
+
+    Phase4Engine eng1, eng2;
+    const auto r1 = eng1.replay(trk_a, trk_b, evs, 180);
+    const auto r2 = eng2.replay(trk_a, trk_b, evs, 180);
+    CHECK(r1.mix_out.size() == 180U && r1.crc32 == r2.crc32);
+}
+
 }  // namespace
 
 int main() {
@@ -187,6 +246,7 @@ int main() {
     test_smoother_convergence_and_symmetry();
     test_xfade_lut_and_null();
     test_phase3b_eq_filter_basics();
+    test_phase4_deck_engine_and_replay();
     if (g_failures != 0) {
         std::cerr << g_failures << " unit test check(s) failed.\n";
         return 1;

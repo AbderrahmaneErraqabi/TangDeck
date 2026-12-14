@@ -36,6 +36,10 @@ module sdram_arbiter #(
     output logic [8:0]  p1_fifo_level,
     output logic [31:0] p1_words_fetched,
     output logic [15:0] p1_fifo_err_cnt,
+    input  logic [21:0] p1_clear_off  = 22'd0,
+    input  logic        p1_loop_en    = 1'b0,
+    input  logic [21:0] p1_loop_start = 22'd0,
+    input  logic [21:0] p1_loop_end   = 22'd0,
 
     // Port 2: Deck B Prefetch Read Streamer -> Audio Consumer
     input  logic        p2_enable,
@@ -48,6 +52,10 @@ module sdram_arbiter #(
     output logic [8:0]  p2_fifo_level,
     output logic [31:0] p2_words_fetched,
     output logic [15:0] p2_fifo_err_cnt,
+    input  logic [21:0] p2_clear_off  = 22'd0,
+    input  logic        p2_loop_en    = 1'b0,
+    input  logic [21:0] p2_loop_start = 22'd0,
+    input  logic [21:0] p2_loop_end   = 22'd0,
 
     // Port 3: Mix Record Write Streamer <- Audio Producer
     input  logic        p3_enable,
@@ -91,10 +99,11 @@ module sdram_arbiter #(
 
     logic [1:0] active_port;
     logic       busy;
+    logic       p1_discard_burst, p2_discard_burst;
 
     logic p1_fifo_wr_en, p2_fifo_wr_en, p3_fifo_rd_en;
-    assign p1_fifo_wr_en = busy && (active_port == 2'd1) && sdram_rdata_valid;
-    assign p2_fifo_wr_en = busy && (active_port == 2'd2) && sdram_rdata_valid;
+    assign p1_fifo_wr_en = busy && (active_port == 2'd1) && !p1_discard_burst && !p1_clear && sdram_rdata_valid;
+    assign p2_fifo_wr_en = busy && (active_port == 2'd2) && !p2_discard_burst && !p2_clear && sdram_rdata_valid;
     assign p3_fifo_rd_en = busy && (active_port == 2'd3) && sdram_wdata_ack;
 
     /* verilator lint_off PINCONNECTEMPTY */
@@ -160,18 +169,51 @@ module sdram_arbiter #(
     assign p2_fifo_err_cnt = p2_ovf + p2_udf;
     assign p3_fifo_err_cnt = p3_ovf + p3_udf;
 
-    // Ring buffer offsets per streaming port
+    // Registered Ring / loop buffer offsets & burst lengths per streaming port (72 MHz STA pipelined)
     logic [21:0] p1_off, p2_off, p3_off;
-    logic [21:0] p1_rem, p2_rem, p3_rem;
-    logic [6:0]  p1_burst_len, p2_burst_len, p3_burst_len;
+    logic [21:0] p1_rem_r, p2_rem_r, p3_rem_r;
+    logic [6:0]  p1_burst_len_r, p2_burst_len_r, p3_burst_len_r;
+    logic [20:0] p1_next_addr_r, p2_next_addr_r, p3_next_addr_r;
+    logic        p1_eff_loop_r, p2_eff_loop_r;
+    logic [21:0] p1_end_off_r, p1_wrap_off_r;
+    logic [21:0] p2_end_off_r, p2_wrap_off_r;
+    logic [2:0]  p1_pipe_wait, p2_pipe_wait, p3_pipe_wait;
 
-    assign p1_rem = (p1_ring_words > p1_off) ? (p1_ring_words - p1_off) : 22'd1;
-    assign p2_rem = (p2_ring_words > p2_off) ? (p2_ring_words - p2_off) : 22'd1;
-    assign p3_rem = (p3_ring_words > p3_off) ? (p3_ring_words - p3_off) : 22'd1;
-
-    assign p1_burst_len = (p1_rem < AUDIO_BURST_LEN[21:0]) ? p1_rem[6:0] : AUDIO_BURST_LEN[6:0];
-    assign p2_burst_len = (p2_rem < AUDIO_BURST_LEN[21:0]) ? p2_rem[6:0] : AUDIO_BURST_LEN[6:0];
-    assign p3_burst_len = (p3_rem < AUDIO_BURST_LEN[21:0]) ? p3_rem[6:0] : AUDIO_BURST_LEN[6:0];
+    always_ff @(posedge clk or negedge rst_n) begin
+        if (!rst_n) begin
+            p1_eff_loop_r  <= 1'b0;
+            p2_eff_loop_r  <= 1'b0;
+            p1_end_off_r   <= 22'd1;
+            p2_end_off_r   <= 22'd1;
+            p1_wrap_off_r  <= 22'd0;
+            p2_wrap_off_r  <= 22'd0;
+            p1_rem_r       <= 22'd1;
+            p2_rem_r       <= 22'd1;
+            p3_rem_r       <= 22'd1;
+            p1_burst_len_r <= AUDIO_BURST_LEN[6:0];
+            p2_burst_len_r <= AUDIO_BURST_LEN[6:0];
+            p3_burst_len_r <= AUDIO_BURST_LEN[6:0];
+            p1_next_addr_r <= 21'd0;
+            p2_next_addr_r <= 21'd0;
+            p3_next_addr_r <= 21'd0;
+        end else begin
+            p1_eff_loop_r  <= p1_loop_en && (p1_loop_end > p1_loop_start) && (p1_loop_end <= p1_ring_words);
+            p2_eff_loop_r  <= p2_loop_en && (p2_loop_end > p2_loop_start) && (p2_loop_end <= p2_ring_words);
+            p1_end_off_r   <= (p1_eff_loop_r && (p1_off < p1_loop_end)) ? p1_loop_end : p1_ring_words;
+            p2_end_off_r   <= (p2_eff_loop_r && (p2_off < p2_loop_end)) ? p2_loop_end : p2_ring_words;
+            p1_wrap_off_r  <= p1_eff_loop_r ? p1_loop_start : 22'd0;
+            p2_wrap_off_r  <= p2_eff_loop_r ? p2_loop_start : 22'd0;
+            p1_rem_r       <= (p1_end_off_r > p1_off) ? (p1_end_off_r - p1_off) : 22'd1;
+            p2_rem_r       <= (p2_end_off_r > p2_off) ? (p2_end_off_r - p2_off) : 22'd1;
+            p3_rem_r       <= (p3_ring_words > p3_off) ? (p3_ring_words - p3_off) : 22'd1;
+            p1_burst_len_r <= (p1_rem_r < AUDIO_BURST_LEN[21:0]) ? p1_rem_r[6:0] : AUDIO_BURST_LEN[6:0];
+            p2_burst_len_r <= (p2_rem_r < AUDIO_BURST_LEN[21:0]) ? p2_rem_r[6:0] : AUDIO_BURST_LEN[6:0];
+            p3_burst_len_r <= (p3_rem_r < AUDIO_BURST_LEN[21:0]) ? p3_rem_r[6:0] : AUDIO_BURST_LEN[6:0];
+            p1_next_addr_r <= p1_base_addr + p1_off[20:0];
+            p2_next_addr_r <= p2_base_addr + p2_off[20:0];
+            p3_next_addr_r <= p3_base_addr + p3_off[20:0];
+        end
+    end
 
     // Port 0 host bypass outputs
     assign p0_wdata_ack   = busy && (active_port == 2'd0) && sdram_wdata_ack;
@@ -186,14 +228,14 @@ module sdram_arbiter #(
     // Arbitration signals
     logic [3:0] req_vec, urg_vec;
     assign req_vec[0] = p0_req_valid;
-    assign req_vec[1] = p1_enable && p1_need_refill;
-    assign req_vec[2] = p2_enable && p2_need_refill;
-    assign req_vec[3] = p3_enable && p3_need_flush;
+    assign req_vec[1] = p1_enable && p1_need_refill && (p1_pipe_wait == 3'd0);
+    assign req_vec[2] = p2_enable && p2_need_refill && (p2_pipe_wait == 3'd0);
+    assign req_vec[3] = p3_enable && p3_need_flush  && (p3_pipe_wait == 3'd0);
 
     assign urg_vec[0] = 1'b0;
-    assign urg_vec[1] = p1_enable && p1_urgent_refill;
-    assign urg_vec[2] = p2_enable && p2_urgent_refill;
-    assign urg_vec[3] = p3_enable && p3_urgent_flush;
+    assign urg_vec[1] = p1_enable && p1_urgent_refill && (p1_pipe_wait == 3'd0);
+    assign urg_vec[2] = p2_enable && p2_urgent_refill && (p2_pipe_wait == 3'd0);
+    assign urg_vec[3] = p3_enable && p3_urgent_flush  && (p3_pipe_wait == 3'd0);
 
     logic [1:0] rr_ptr;
     logic [1:0] win_port;
@@ -242,27 +284,57 @@ module sdram_arbiter #(
             active_port      <= 2'd0;
             rr_ptr           <= 2'd0;
             cur_burst_words  <= 7'd0;
+            p1_discard_burst <= 1'b0;
+            p2_discard_burst <= 1'b0;
             p1_off           <= 22'd0;
             p2_off           <= 22'd0;
             p3_off           <= 22'd0;
+            p1_pipe_wait     <= 3'd4;
+            p2_pipe_wait     <= 3'd4;
+            p3_pipe_wait     <= 3'd4;
             p1_words_fetched <= 32'd0;
             p2_words_fetched <= 32'd0;
             p3_words_written <= 32'd0;
         end else begin
+            if (!p1_enable) begin
+                p1_pipe_wait <= 3'd4;
+            end else if (p1_pipe_wait != 3'd0) begin
+                p1_pipe_wait <= p1_pipe_wait - 3'd1;
+            end
+            if (!p2_enable) begin
+                p2_pipe_wait <= 3'd4;
+            end else if (p2_pipe_wait != 3'd0) begin
+                p2_pipe_wait <= p2_pipe_wait - 3'd1;
+            end
+            if (!p3_enable) begin
+                p3_pipe_wait <= 3'd4;
+            end else if (p3_pipe_wait != 3'd0) begin
+                p3_pipe_wait <= p3_pipe_wait - 3'd1;
+            end
+
             if (p1_clear) begin
-                p1_off           <= 22'd0;
+                p1_off           <= (p1_clear_off < p1_ring_words) ? p1_clear_off : 22'd0;
+                p1_pipe_wait     <= 3'd4;
                 p1_words_fetched <= 32'd0;
-                if (grant_valid && (grant_port == 2'd1)) grant_valid <= 1'b0;
+                if (grant_valid && (grant_port == 2'd1) && !issuing) grant_valid <= 1'b0;
+                if ((busy && (active_port == 2'd1) && !sdram_burst_done) || (issuing && (grant_port == 2'd1))) begin
+                    p1_discard_burst <= 1'b1;
+                end
             end
             if (p2_clear) begin
-                p2_off           <= 22'd0;
+                p2_off           <= (p2_clear_off < p2_ring_words) ? p2_clear_off : 22'd0;
+                p2_pipe_wait     <= 3'd4;
                 p2_words_fetched <= 32'd0;
-                if (grant_valid && (grant_port == 2'd2)) grant_valid <= 1'b0;
+                if (grant_valid && (grant_port == 2'd2) && !issuing) grant_valid <= 1'b0;
+                if ((busy && (active_port == 2'd2) && !sdram_burst_done) || (issuing && (grant_port == 2'd2))) begin
+                    p2_discard_burst <= 1'b1;
+                end
             end
             if (p3_clear) begin
                 p3_off           <= 22'd0;
+                p3_pipe_wait     <= 3'd4;
                 p3_words_written <= 32'd0;
-                if (grant_valid && (grant_port == 2'd3)) grant_valid <= 1'b0;
+                if (grant_valid && (grant_port == 2'd3) && !issuing) grant_valid <= 1'b0;
             end
 
             if (issuing) begin
@@ -282,37 +354,48 @@ module sdram_arbiter #(
                     end
                     2'd1: begin
                         grant_we   <= 1'b0;
-                        grant_addr <= p1_base_addr + p1_off[20:0];
-                        grant_len  <= p1_burst_len;
+                        grant_addr <= p1_next_addr_r;
+                        grant_len  <= p1_burst_len_r;
                     end
                     2'd2: begin
                         grant_we   <= 1'b0;
-                        grant_addr <= p2_base_addr + p2_off[20:0];
-                        grant_len  <= p2_burst_len;
+                        grant_addr <= p2_next_addr_r;
+                        grant_len  <= p2_burst_len_r;
                     end
                     default: begin
                         grant_we   <= 1'b1;
-                        grant_addr <= p3_base_addr + p3_off[20:0];
-                        grant_len  <= p3_burst_len;
+                        grant_addr <= p3_next_addr_r;
+                        grant_len  <= p3_burst_len_r;
                     end
                 endcase
             end else if (busy && sdram_burst_done) begin
                 busy <= 1'b0;
                 case (active_port)
                     2'd1: begin
-                        logic [21:0] nxt;
-                        nxt = p1_off + {15'd0, cur_burst_words};
-                        p1_off <= (nxt >= p1_ring_words) ? 22'd0 : nxt;
-                        p1_words_fetched <= p1_words_fetched + {25'd0, cur_burst_words};
+                        p1_pipe_wait <= 3'd4;
+                        if (p1_discard_burst || p1_clear) begin
+                            p1_discard_burst <= 1'b0;
+                        end else begin
+                            logic [21:0] nxt;
+                            nxt = p1_off + {15'd0, cur_burst_words};
+                            p1_off <= (nxt >= p1_end_off_r) ? p1_wrap_off_r : nxt;
+                            p1_words_fetched <= p1_words_fetched + {25'd0, cur_burst_words};
+                        end
                     end
                     2'd2: begin
-                        logic [21:0] nxt;
-                        nxt = p2_off + {15'd0, cur_burst_words};
-                        p2_off <= (nxt >= p2_ring_words) ? 22'd0 : nxt;
-                        p2_words_fetched <= p2_words_fetched + {25'd0, cur_burst_words};
+                        p2_pipe_wait <= 3'd4;
+                        if (p2_discard_burst || p2_clear) begin
+                            p2_discard_burst <= 1'b0;
+                        end else begin
+                            logic [21:0] nxt;
+                            nxt = p2_off + {15'd0, cur_burst_words};
+                            p2_off <= (nxt >= p2_end_off_r) ? p2_wrap_off_r : nxt;
+                            p2_words_fetched <= p2_words_fetched + {25'd0, cur_burst_words};
+                        end
                     end
                     2'd3: begin
                         logic [21:0] nxt;
+                        p3_pipe_wait <= 3'd4;
                         nxt = p3_off + {15'd0, cur_burst_words};
                         p3_off <= (nxt >= p3_ring_words) ? 22'd0 : nxt;
                         p3_words_written <= p3_words_written + {25'd0, cur_burst_words};
