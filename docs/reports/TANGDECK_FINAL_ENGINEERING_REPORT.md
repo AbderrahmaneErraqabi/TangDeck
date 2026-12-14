@@ -3,7 +3,7 @@
 **Target Platform:** Sipeed Tang Nano 20K (`Gowin GW2AR-LV18QN88C8/I7`, embedded 64 Mbit / 8 MiB SDR SDRAM SiP)  
 **Primary Interface:** `COM9 @ 3,000,000 baud` (BL616 USB-UART bridge) + JTAG (`--cable-index 5 --operation_index 2`, volatile SRAM ONLY, `FlashWrites = 0`)  
 **Frozen Production Bitstream:** `artifacts/gowin_phase5_6_72m/impl/pnr/tangdeck_phase5_6_72m.fs` (`WNS = +1.576 ns`, `Fmax = 81.219 MHz`)  
-**Audio Hardware Status:** All RTL, SDRAM, DSP, VU, 256-pt FFT, and 24-bit I2S outputs are verified on physical silicon (`[MEASURED]`); external `PCM5102MK 2.0` stereo DAC and `Lenovo A200` speakers are in transit for Day-1 plug-and-play bring-up (see [DAY1_PCM5102_SPEAKER_BRINGUP.md](../guides/DAY1_PCM5102_SPEAKER_BRINGUP.md)).
+**Audio Hardware Status:** RTL, SDRAM, DSP, VU metering, 256-pt FFT, and I2S digital logic are verified in simulation and over `COM9` (`[MEASURED]`); external `PCM5102MK 2.0` stereo DAC hookup and analog speaker validation are pending (see [DAY1_PCM5102_SPEAKER_BRINGUP.md](../guides/DAY1_PCM5102_SPEAKER_BRINGUP.md)).
 
 ---
 
@@ -13,8 +13,8 @@ TangDeck is a bit-exact (`0-LSB`), deterministic **autonomous dual-deck digital 
 
 Key architectural and measured achievements:
 - **Autonomous Dual-Deck Audio Engine (`72.000 MHz`, `1,500` cyc/frame @ `48 kHz`):** Streams two stereo `Q1.15` tracks simultaneously from 8 MiB embedded SDRAM (`245.00 MB/s` burst write, `241.79 MB/s` burst read `[MEASURED]`), executes `±16%` 4-point Cubic Hermite varispeed, per-deck 3-band LR2 Isolator EQ + Bass Kill + 4-Q resonant LPF/HPF, equal-power `Q1.23` mixing, and a `Q1.23` Master Soft-Limiter in **`347 / 1,500` cycles/frame (`23.1%` DSP budget `[MEASURED]`)**.
-- **Cycle-Exact `0-LSB` Silicon Verification Across Interactive Live Sessions:** A `1024 × 128-bit` BSRAM `hw_event_logger` records every host control mutation at its exact 48 kHz sample frame index, decoupling `±17 ms` Windows USB polling jitter from offline replay and delivering **`0-LSB` (`max_abs_err = 0`) bit-exact CRC-32 equality** against `tangdeck_ref_cli` across synthetic (`88,527` frames), musical (`564,107` frames), Soft-Limiter (`80,763` frames), and Web Studio (`103,703` frames) captures `[MEASURED]`.
-- **Real-Time Telemetry, Spectrum & Zero-Drift 24-Bit I2S DAC Output:** Dual-rPLL clocking (`clk_sys = 72.000 MHz`, `clk_i2s = 12.295 MHz` → `LRCK = 48.026 kHz`) feeds a Gray-coded async CDC FIFO and 24-bit Philips I2S transmitter (`0` underruns / `0` overflows in `audio_pace_mode=1` `[MEASURED]`), while a 4-channel VU bank and 256-pt Radix-2 DIT FFT (`32` log bands) stream live to the Web Studio at **`27.88–29.41 Hz` `[MEASURED]`**.
+- **Deterministic `0-LSB` Digital Recording Verification Across Interactive Live Sessions:** A `1024 × 128-bit` BSRAM `hw_event_logger` records every host control mutation at its exact 48 kHz sample frame index, decoupling `±17 ms` Windows USB polling jitter from offline replay and delivering **`0-LSB` (`max_abs_err = 0`) bit-exact CRC-32 equality** on the **16-bit `Q1.15` SDRAM recording path** against `tangdeck_ref_cli` across synthetic (`88,527` frames), musical (`564,107` frames), Soft-Limiter (`80,763` frames), and Web Studio (`103,703` frames) captures `[MEASURED]`.
+- **Real-Time Telemetry, Spectrum & Synchronized 24-Bit I2S Transmission:** Dual-rPLL clocking (`clk_sys = 72.000 MHz`, `clk_i2s = 12.295 MHz` → `LRCK = 48.026 kHz`) feeds a Gray-coded async CDC FIFO and 24-bit `Q1.23` Philips I2S transmitter (`0` FIFO underruns / `0` overflows in `audio_pace_mode=1` across `3.0 s` continuous hardware runs `[MEASURED]`; `0-LSB` `Q1.23` I2S serial frame match in Verilator `[SIMULATED]`; analog DAC output pending), while a 4-channel VU bank and 256-pt Radix-2 DIT FFT (`32` log bands) stream live to the Web Studio at **`27.88–29.41 Hz` `[MEASURED]`**.
 
 ---
 
@@ -72,7 +72,7 @@ flowchart LR
 | **`clk_sys` (`rPLL #1 CLKOUT`)** | `27.000 MHz → 72.000 MHz` (`IDIV=2, FBDIV=7, ODIV=8`) | `1,500` cycles per `48.000 kHz` frame; STA `Fmax = 81.219 MHz` `[MEASURED]` |
 | **`clk_sdram_out` (`rPLL #1 CLKOUTP`)** | `72.000 MHz` @ **`135.0°`** (`PSDA_SEL="0110"`) | Center of `[112.5°, 157.5°]` passing silicon eye (`±22.5°` / `±0.868 ns`) `[MEASURED]` |
 | **`clk_i2s` (`rPLL #2 CLKOUTD`)** | `27.000 MHz → 172.125 MHz / 14 = 12.294643 MHz` | `BCK = 3.073661 MHz` (`64× LRCK`), `LRCK = 48.026 kHz` (`+0.054%`) `[MEASURED]` |
-| **CDC & Zero-Drift Pacing** | `16 × 48-bit` Gray-coded async FIFO (`async_fifo_gray`) | `audio_pace_mode = 1` locks `clk_sys` frame generation to `LRCK` via 2-FF toggle (`0` underrun / `0` overflow) `[MEASURED]` |
+| **CDC & Synchronized Audio Pacing** | `16 × 48-bit` Gray-coded async FIFO (`async_fifo_gray`) | `audio_pace_mode=0` uses nominal `48.000 kHz` (`72 MHz / 1500`); `audio_pace_mode=1` locks frame generation to `LRCK` (`~48.026 kHz`) via 2-FF toggle (`0` underrun / `0` overflow over `3.0 s` HW run) `[MEASURED]` |
 | **Audio Sample Formats** | SDRAM PCM: `Q1.15`; Internal DSP / I2S: `Q1.23`; Biquad accum: `Q10.38` | Round-to-Nearest-Even (RNE) + 1st-order error-feedback noise shaping; `Q2.30` RBJ/LR2 biquads |
 | **Varispeed Resampler** | `0.84x..1.16x` (`±16%`, `UQ8.24`) 4-pt Cubic Hermite (`hermite4_q15`) | `97.49 dB` SFDR @ `1 kHz` (`1.16x`), `0-LSB` passthrough @ `1.00x` `[SIMULATED]`; optional 127-tap `20 kHz` Kaiser host pre-filter |
 | **Isolator EQ & Filter** | 3-band LR2 (`250 Hz` / `2.5 kHz`), Bass Kill, 64-pos 4-Q LPF/HPF | Flat ripple `0.00021 dB`, SNR `93.587 dB` `[SIMULATED]`; Bass Kill `-20.6 dB` (`ref`) / `-22.87 dB` @ `80 Hz` (`[MEASURED]`) |
@@ -128,9 +128,9 @@ Executed end-to-end on the frozen Milestone 3 bitstream (`tangdeck_phase5_6_72m.
 | :--- | :--- | :---: |
 | **Phase 4A SDRAM Bandwidth** | `245.00 MB/s` burst write (`64W`), `241.79 MB/s` burst read (`64W`), `211.20 MB/s` mixed 50/50 (`384×` / `379×` over `0.638 MB/s` audio demand) | `[MEASURED]` |
 | **Phase 4A 4-Port Stress & Soak** | `106,909,437` words in `5.0 s` 4-port concurrent stress (`0` errors, `0` FIFO errors) + `2.0 s` full 8 MiB retention soak (`0` bit flips) | `[MEASURED]` |
-| **Phase 3C 10-Min Autonomous Soak** | **`28,800,000`** stereo frames (`600.143 s`), **`0` missed deadlines**, `0` UART/CRC errs, `[242, 254]` cyc latency (`83.100%` idle headroom) | `[MEASURED]` |
-| **Phase 4 Live Musical DJ Session** | `564,107` frames (`11.752 s`), `47` HW events, `max_abs_err = 0 LSB`, `hw_crc32 == ref_crc32 == 0x919832D2` | `[MEASURED]` |
-| **Phase 5_6 Soft-Limiter Proof** | `80,763` frames overdriven mix, `max_abs_err = 0 LSB`, `hw_crc32 == ref_crc32 == 0xAA59C843`, `gr_min = 0x7694`, `max_cyc = 347 / 1500` | `[MEASURED]` |
+| **Phase 3C 10-Min Autonomous Soak (Phase 3C DSP Top)** | **`28,800,000`** stereo frames (`600.143 s`), **`0` missed deadlines**, `0` UART/CRC errs, `[242, 254]` cyc latency (`83.100%` idle headroom on Phase 3C top) | `[MEASURED]` |
+| **Phase 4 Live Musical DJ Session (16-bit Q1.15)** | `564,107` frames (`11.752 s`), `47` HW events, `max_abs_err = 0 LSB`, `hw_crc32 == ref_crc32 == 0x919832D2` | `[MEASURED]` |
+| **Phase 5_6 Soft-Limiter Verification (16-bit Q1.15)** | `80,763` frames overdriven mix, `max_abs_err = 0 LSB`, `hw_crc32 == ref_crc32 == 0xAA59C843`, `gr_min = 0x7694`, `max_cyc = 347 / 1500` | `[MEASURED]` |
 | **Phase 5_6 Bass Kill + FFT (`COM9`)** | `80 Hz + 4 kHz`: `Band 0: 234 -> 153` (**`-22.87 dB`**), `Band 17` (`4 kHz`) `221 == 221` (`numpy_ref = 221`); `58.83 Hz` FFT / `29.41 Hz` paired poll | `[MEASURED]` |
 | **Phase 7 Live Web Studio (`COM9`)** | `27.88 Hz` live WS telemetry, `118.81 / 116.44 KiB/s` WAV upload (`0` retries), `103,703` frames (`37` events), `0-LSB` verified (`0x096A38E9`) | `[MEASURED]` |
 
@@ -144,7 +144,7 @@ Executed end-to-end on the frozen Milestone 3 bitstream (`tangdeck_phase5_6_72m.
    `180.0°` failed read capture on physical `GW2AR-18` silicon (`0xFFFFFFFF` Hi-Z/edge sampling) and `90.0°` showed read bit errors. Sweeping `rPLL #1 CLKOUTP` in `22.5°` (`0.868 ns`) steps identified a clean `45°` passing window `[112.5°, 157.5°]` (`0` bit errors across full 8 MiB + 4-port stress) and centered the design at **`135.0°`** (`±22.5°` margin, `WNS = +2.592 ns`).
 3. **Eliminating `±17 ms` USB Jitter from `0-LSB` Live Session Replay (`PHASE4`):**  
    Because Windows USB-UART latency jitters relative to the FPGA's deterministic `48.000 kHz` frame tick, host-side timestamps cannot reproduce live mixes bit-for-bit. Adding `hw_event_logger` (`1024 × 128-bit` BSRAM) inside `clk_sys` stamped every control mutation with its exact `frame_idx`, achieving `0-LSB` bit-exact replay across `100,000+` to `564,000+` live frames.
-4. **Gray-Coded Async CDC & Zero-Drift Live DAC Pacing (`PHASE5_6`):**  
-   Generating `12.294643 MHz` on `rPLL #2` produces `LRCK = 48.026 kHz` (`+26 frames/s` vs `72 MHz / 1500`). Synchronizing a `frame_consumed_tog` signal from `clk_i2s` into `clk_sys` (`audio_pace_mode = 1`) eliminates all CDC FIFO drift (`0` underruns, `0` overflows).
+4. **Gray-Coded Async CDC & Synchronized I2S Pacing (`PHASE5_6`):**  
+   Generating `12.294643 MHz` on `rPLL #2` produces `LRCK = 48.026 kHz` (`+26 frames/s` vs nominal `48.000 kHz` at `72 MHz / 1500`). Synchronizing a `frame_consumed_tog` signal from `clk_i2s` into `clk_sys` (`audio_pace_mode = 1`) locks sample generation to the I2S DAC clock (`0` FIFO underruns, `0` overflows measured over `3.0 s` continuous hardware runs).
 5. **Web Studio HiDPI Canvas Feedback Loop (`Milestone 4.1`):**  
    Resizing unstyled `<canvas>` backing stores from `canvas.getBoundingClientRect()` inside `requestAnimationFrame` caused `dpr^N` growth on `125%–150%` Windows scaling, crashing Chromium canvas contexts. Isolating every `<canvas>` inside a strictly bounded `.canvas-frame` parent and measuring `parentElement` with `dpr <= 2` and `[1, 2048]` clamping completely eliminated the crash.

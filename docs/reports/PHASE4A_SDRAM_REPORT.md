@@ -9,9 +9,9 @@
 ## 1. Architecture & Pin-Lock Compliance
 
 - **Embedded 64 Mbit (8 MiB) SDR SDRAM Geometry:** `4 banks × 2,048 rows × 256 columns × 32 bits = 2,097,152` 32-bit words (`8,388,608` bytes), addressed via `{bank[1:0], row[10:0], col[7:0]}`.
-- **SiP Magic Port Binding:** [tangdeck_phase4a_sdram_top.sv](file:///c:/Users/abder/Personal%20projects/TangDeck/rtl/top/tangdeck_phase4a_sdram_top.sv) exposes `O_sdram_clk`, `O_sdram_cke`, `O_sdram_cs_n`, `O_sdram_cas_n`, `O_sdram_ras_n`, `O_sdram_wen_n`, `O_sdram_dqm[3:0]`, `O_sdram_addr[10:0]`, `O_sdram_ba[1:0]`, and `IO_sdram_dq[31:0]` with **zero entries** in [tang_nano_20k_phase4a.cst](file:///c:/Users/abder/Personal%20projects/TangDeck/constraints/tang_nano_20k_phase4a.cst). Gowin PnR automatically bound all embedded SDRAM SiP die pads and packed `83/363` I/O flip-flops.
-- **Controller ([gw2ar_sdram_ctrl.sv](file:///c:/Users/abder/Personal%20projects/TangDeck/rtl/mem/gw2ar_sdram_ctrl.sv)):** JEDEC power-up initialization (`15,000` cycles = `208.3 µs @ 72 MHz`, `PRECHARGE ALL`, `2× AUTO REFRESH`, `LMR BL=1 CL=3`), starvation-free periodic `AUTO REFRESH` (`REF_INTERVAL = 1,040` cycles = `14.44 µs < 15.625 µs`), closed-page pipelined `BL=1` burst streaming (`1–64` words/req) with transparent 256-word row/bank boundary splitting and `dqm[3:0]` byte masking.
-- **4-Port Arbiter & Stream FIFOs ([sdram_arbiter.sv](file:///c:/Users/abder/Personal%20projects/TangDeck/rtl/mem/sdram_arbiter.sv), [sdram_stream_fifo.sv](file:///c:/Users/abder/Personal%20projects/TangDeck/rtl/mem/sdram_stream_fifo.sv)):**
+- **SiP Magic Port Binding:** [tangdeck_phase4a_sdram_top.sv](../../rtl/top/tangdeck_phase4a_sdram_top.sv) exposes `O_sdram_clk`, `O_sdram_cke`, `O_sdram_cs_n`, `O_sdram_cas_n`, `O_sdram_ras_n`, `O_sdram_wen_n`, `O_sdram_dqm[3:0]`, `O_sdram_addr[10:0]`, `O_sdram_ba[1:0]`, and `IO_sdram_dq[31:0]` with **zero entries** in [tang_nano_20k_phase4a.cst](../../constraints/tang_nano_20k_phase4a.cst). Gowin PnR automatically bound all embedded SDRAM SiP die pads and packed `83/363` I/O flip-flops.
+- **Controller ([gw2ar_sdram_ctrl.sv](../../rtl/mem/gw2ar_sdram_ctrl.sv)):** JEDEC power-up initialization (`15,000` cycles = `208.3 µs @ 72 MHz`, `PRECHARGE ALL`, `2× AUTO REFRESH`, `LMR BL=1 CL=3`), starvation-free periodic `AUTO REFRESH` (`REF_INTERVAL = 1,040` cycles = `14.44 µs < 15.625 µs`), closed-page pipelined `BL=1` burst streaming (`1–64` words/req) with transparent 256-word row/bank boundary splitting and `dqm[3:0]` byte masking.
+- **4-Port Arbiter & Stream FIFOs ([sdram_arbiter.sv](../../rtl/mem/sdram_arbiter.sv), [sdram_stream_fifo.sv](../../rtl/mem/sdram_stream_fifo.sv)):**
   - **Port 0:** Host / BIST / DMA arbitrary R/W (`1–64` words, byte-masked).
   - **Port 1:** Deck A burst-read prefetch (`256`-word BSRAM FWFT FIFO, `LOW_WM=128`, `URGENT_LOW=64`).
   - **Port 2:** Deck B burst-read prefetch (`256`-word BSRAM FWFT FIFO, `LOW_WM=128`, `URGENT_LOW=64`).
@@ -22,7 +22,7 @@
 
 ## 2. 72.000 MHz Timing Closure & Resource Utilization (`[MEASURED]`)
 
-Baseline Phase 4A PnR had `WNS = +0.822 ns` (`76.529 MHz`) due to cross-chip BIST comparator fanout, combinational `op_limit` / `timer_cnt` compares, and combinational `tx_buf` muxing into `u_crc16`. Minimal pipelining in [tangdeck_phase4a_sdram_top.sv](file:///c:/Users/abder/Personal%20projects/TangDeck/rtl/top/tangdeck_phase4a_sdram_top.sv) (`chk2_err` 1-cycle comparator stage, pre-decoded test-mode flags, `op_is_last` counter, pre-registered `timer_cnt` thresholds, decoupled `b_cycles_a`/`b_cycles_b` latch block, and `ST_TX_PREP -> ST_TX` 1-cycle staging) closed `clk_sys` well past `+1.500 ns`:
+Baseline Phase 4A PnR had `WNS = +0.822 ns` (`76.529 MHz`) due to cross-chip BIST comparator fanout, combinational `op_limit` / `timer_cnt` compares, and combinational `tx_buf` muxing into `u_crc16`. Minimal pipelining in [tangdeck_phase4a_sdram_top.sv](../../rtl/top/tangdeck_phase4a_sdram_top.sv) (`chk2_err` 1-cycle comparator stage, pre-decoded test-mode flags, `op_is_last` counter, pre-registered `timer_cnt` thresholds, decoupled `b_cycles_a`/`b_cycles_b` latch block, and `ST_TX_PREP -> ST_TX` 1-cycle staging) closed `clk_sys` well past `+1.500 ns`:
 
 | Build Variant | Logic (`LUT + ALU`) | FFs | BSRAM | DSP | `rPLL` | `clk_sys` `Fmax` | `WNS` | `WHS` | `TNS` | Tag |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
@@ -35,7 +35,7 @@ Zero setup, hold, recovery, or removal violations (`0` violated endpoints across
 
 ## 3. Verilator 5.054 JEDEC Co-Simulation Gate (`[SIMULATED]`)
 
-Executed via [run_phase4a_verilator.ps1](file:///c:/Users/abder/Personal%20projects/TangDeck/scripts/run_phase4a_verilator.ps1) against the cycle-accurate 8 MiB JEDEC behavioral model ([sdram_model_gw2ar18.sv](file:///c:/Users/abder/Personal%20projects/TangDeck/sim/verilator/sdram_model_gw2ar18.sv)) and [tb_phase4a_sdram.cpp](file:///c:/Users/abder/Personal%20projects/TangDeck/sim/verilator/tb_phase4a_sdram.cpp):
+Executed via [run_phase4a_verilator.ps1](../../scripts/run_phase4a_verilator.ps1) against the cycle-accurate 8 MiB JEDEC behavioral model ([sdram_model_gw2ar18.sv](../../sim/verilator/sdram_model_gw2ar18.sv)) and [tb_phase4a_sdram.cpp](../../sim/verilator/tb_phase4a_sdram.cpp):
 
 - **Lint (`--lint-only -Wall`):** `0` warnings on `phase4a_sim_wrap` and `0` warnings on `tangdeck_phase4a_sdram_top`.
 - **Test 1 (JEDEC Power-Up Init):** `init_done` and `init_verified` asserted in `15,016` cycles (`0` JEDEC violations).
@@ -46,7 +46,7 @@ Executed via [run_phase4a_verilator.ps1](file:///c:/Users/abder/Personal%20proje
 
 ## 4. Physical Silicon `CLKOUTP` Phase Window Calibration (`[MEASURED]`)
 
-Swept `rPLL #1 CLKOUTP` phase (`PSDA_SEL` in `22.5°` steps = `0.868 ns @ 72.000 MHz`) and read-capture pipeline `RD_PIPE_EXTRA` on physical `GW2AR-LV18QN88C8/I7` via [test_phase4a_hw_sdram.py](file:///c:/Users/abder/Personal%20projects/TangDeck/host/python/tests/test_phase4a_hw_sdram.py):
+Swept `rPLL #1 CLKOUTP` phase (`PSDA_SEL` in `22.5°` steps = `0.868 ns @ 72.000 MHz`) and read-capture pipeline `RD_PIPE_EXTRA` on physical `GW2AR-LV18QN88C8/I7` via [test_phase4a_hw_sdram.py](../../host/python/tests/test_phase4a_hw_sdram.py):
 
 | `CL` | `CLKOUTP` Phase | `rd_extra` | `clk_sys` `Fmax` / `WNS` | Silicon Hardware Suite Result | Notes | Tag |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
@@ -62,7 +62,7 @@ Swept `rPLL #1 CLKOUTP` phase (`PSDA_SEL` in `22.5°` steps = `0.868 ns @ 72.000
 ## 5. Physical 8 MiB Silicon Validation on `COM9` (`[MEASURED]`)
 
 **SRAM Programming:** `scripts/program_sram_gowin.ps1` -> `--device GW2AR-18C --cable-index 5 --operation_index 2` (`ExitCode = 0`, `Elapsed = 4.75 s`, `FlashWrites = 0`).  
-**Telemetry Output:** [phase4a_sdram_hw.json](file:///c:/Users/abder/Personal%20projects/TangDeck/artifacts/phase4a_sdram_hw.json) (`CL = 3`, `CLKOUTP = 135.0°`, `rd_extra = 0`, `COM9 @ 3,000,000 baud`, `7 passed in 8.59 s`):
+**Telemetry Output:** `artifacts/phase4a_sdram_hw.json` (generated locally) (`CL = 3`, `CLKOUTP = 135.0°`, `rd_extra = 0`, `COM9 @ 3,000,000 baud`, `7 passed in 8.59 s`):
 
 | Hardware Test | Scope / Workload | Words Transferred | Bit Errors | FIFO / UART Errors | Key Cycles / Telemetry | Tag |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
@@ -86,7 +86,7 @@ Measured via Test 6 on physical silicon at `clk_sys = 72.000 MHz` (`288.00 MB/s`
 | **Mixed 50/50 (`32W` R/W)** | `4 MiB` (`1,048,576` words) | `1,429,872` | **`211.20 MB/s`** (`211.2006`) | **`331.0×`** | `[MEASURED]` |
 | **Random Single-Word (`1W` R/W)** | `262,144` random R/W | `3,288,890` | **`22.96 MB/s`** (`22.9553`) | **`36.0×`** | `[MEASURED]` |
 
-![Phase 4A GW2AR-18 SDRAM Sustained Bandwidth](file:///c:/Users/abder/Personal%20projects/TangDeck/docs/reports/plots/phase4a_sdram_bandwidth.png)
+![Phase 4A GW2AR-18 SDRAM Sustained Bandwidth](plots/phase4a_sdram_bandwidth.png)
 
 ---
 
@@ -97,4 +97,4 @@ All prior Milestone 1 components were re-verified after final Phase 4A edits (`0
 - **Phase 1 Verilator (`scripts/run_phase1_verilator.ps1`):** Suites A–D (`84,813` frames total) passed (`0 LSB` error, `0` lint warnings).
 - **Phase 2 Verilator (`scripts/run_phase2_verilator.ps1`):** Full-top tests 1–4 passed (`0 LSB` error, `0` lint warnings).
 - **Phase 3B Verilator (`scripts/run_phase3b_verilator.ps1`):** `tb_phase3b_eq_filter` (`20,000` frames, `0 LSB` error) and `tb_phase3b_top` tests 1–3 passed (`0` lint warnings).
-- **Phase 3C Timing & 10-Min Stress:** Completed prior to Phase 4A (`WNS = +1.715 ns`, `28,800,000` frames, `0` missed deadlines; see [PHASE3C_TIMING_AND_STRESS_REPORT.md](file:///c:/Users/abder/Personal%20projects/TangDeck/docs/reports/PHASE3C_TIMING_AND_STRESS_REPORT.md)).
+- **Phase 3C Timing & 10-Min Stress:** Completed prior to Phase 4A (`WNS = +1.715 ns`, `28,800,000` frames, `0` missed deadlines; see [PHASE3C_TIMING_AND_STRESS_REPORT.md](PHASE3C_TIMING_AND_STRESS_REPORT.md)).

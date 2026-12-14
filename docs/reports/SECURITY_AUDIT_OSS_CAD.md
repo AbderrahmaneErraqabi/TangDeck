@@ -20,7 +20,7 @@
 ---
 
 ## 3. Local Archive & Binary Presence / SHA-256 Check
-- Checked `artifacts\downloads\`, `%TEMP%`, and `C:\Users\abder\Downloads\`: **no `.tgz`, `.exe`, or `.zip` OSS CAD Suite archive remains** (the `.tgz` was deleted immediately after `tar.exe` extraction in Phase 0).
+- Checked `artifacts\downloads\`, `%TEMP%`, and `<USERPROFILE>\Downloads\`: **no `.tgz`, `.exe`, or `.zip` OSS CAD Suite archive remains** (the `.tgz` was deleted immediately after `tar.exe` extraction in Phase 0).
 - Local archive `SHA-256` therefore **cannot be computed locally** without re-downloading (not performed under the security hold).
 - Checked target binary paths on disk:
   - `tools\oss-cad-suite\bin\openFPGALoader.exe`: **ABSENT** (quarantined by Windows Defender)
@@ -47,7 +47,7 @@ Queried `https://api.github.com/repos/YosysHQ/oss-cad-suite-build/releases/tags/
 - **InitialDetectionTime:** `2026-12-12 7:37:05 PM` (local)
 - **LastThreatStatusChangeTime:** `2026-12-12 7:37:44 PM` (local)
 - **ProcessName:** `C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe`
-- **Resources:** `{file:_C:\Users\abder\Personal projects\TangDeck\tools\oss-cad-suite\bin\openFPGALoader.exe}`
+- **Resources:** `{file:_<REPO_ROOT>\tools\oss-cad-suite\bin\openFPGALoader.exe}`
 
 ---
 

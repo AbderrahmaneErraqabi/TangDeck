@@ -1,0 +1,14 @@
+# TangDeck Host Python Dependencies
+# Runtime: Studio server, WebSocket bridge, UART serial protocol, WAV tools
+fastapi>=0.115.0
+uvicorn>=0.30.0
+websockets>=12.0
+python-multipart>=0.0.9
+numpy>=2.0.0
+pyserial>=3.5
+
+# Verification & plotting: HIL tests, Studio tests, and report figure generation
+pytest>=8.0.0
+httpx>=0.27.0
+matplotlib>=3.9.0
+scipy>=1.14.0

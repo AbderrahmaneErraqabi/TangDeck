@@ -2,13 +2,13 @@
 
 **Sample Rate:** `48,000 Hz` (`f_Nyquist = 24,000 Hz`)  
 **Varispeed Range:** `0.84x` to `1.16x` (`±16%`, represented in `UQ8.24` as `[0x00D70A3D .. 0x0128F5C3]`)  
-**Evaluation Tool:** [analyze_varispeed_interp.py](file:///c:/Users/abder/Personal%20projects/TangDeck/scripts/analyze_varispeed_interp.py) invoking C++20 `tangdeck_ref_cli interp-eval` (`4096`-point 4-term Blackman-Harris FFT)
+**Evaluation Tool:** [analyze_varispeed_interp.py](../../scripts/analyze_varispeed_interp.py) invoking C++20 `tangdeck_ref_cli interp-eval` (`4096`-point 4-term Blackman-Harris FFT)
 
 ---
 
 ## 1. Quantitative Comparison: ZOH vs. Linear vs. 4-Point Cubic Hermite (`[SIMULATED]`)
 
-At `1.16x` (`+16%`) and `0.84x` (`-16%`), the fixed-point **4-point Cubic Hermite (Catmull-Rom)** interpolator (`hermite4_q15` in [deck_engine.cpp](file:///c:/Users/abder/Personal%20projects/TangDeck/ref_model/src/deck_engine.cpp)) dramatically outperforms both Zero-Order Hold (ZOH) and Linear interpolation across the audio passband:
+At `1.16x` (`+16%`) and `0.84x` (`-16%`), the fixed-point **4-point Cubic Hermite (Catmull-Rom)** interpolator (`hermite4_q15` in [deck_engine.cpp](../../ref_model/src/deck_engine.cpp)) dramatically outperforms both Zero-Order Hold (ZOH) and Linear interpolation across the audio passband:
 
 | Input Tone | Rate | ZOH Droop / SFDR | Linear Droop / SFDR | **4-pt Cubic Hermite (`hermite4_q15`) Droop / SFDR** | Tag |
 | :--- | :--- | :--- | :--- | :--- | :--- |
@@ -29,7 +29,7 @@ Key findings:
 2. **Upper-Octave Response (`15–20 kHz`):** At `20 kHz`, Linear drops `-5.27 dB` while Cubic Hermite maintains `-3.33 dB` and provides higher imaging rejection (`10.40 dB` vs. `9.32 dB` Linear and `6.39 dB` ZOH).
 3. **Unity Exactness:** When `speed_q24 = 0x01000000` (`1.00x`) and `frac_q24 = 0`, `mu_q15 = 0` evaluates `(2*y1) >> 1 = y1` with **`0-LSB`** error across all inputs.
 
-![Varispeed Interpolation Comparison](file:///c:/Users/abder/Personal%20projects/TangDeck/docs/reports/plots/phase4_varispeed_interpolation.png)
+![Varispeed Interpolation Comparison](../reports/plots/phase4_varispeed_interpolation.png)
 
 ---
 
@@ -39,4 +39,4 @@ When pitching upward at `speed = 1.16x`, any input frequency `f_in` above:
 $$f_{\text{fold}} = \frac{f_s / 2}{1.16} = \frac{24{,}000\text{ Hz}}{1.16} = 20{,}689.66\text{ Hz}$$
 would exceed Nyquist (`24,000 Hz`) upon playback and fold back into `[20,689.66 Hz .. 24,000 Hz]` (`f_alias = |1.16 * f_in - 48,000|`):
 - Example (`[SIMULATED]`): `f_in = 21,500 Hz` folds to `23,060 Hz` (`-4.25 dB` interpolated amplitude); `f_in = 22,500 Hz` folds to `21,900 Hz` (`-4.96 dB`).
-- Because real musical audio is already steep-rolloff band-limited below `20 kHz`, and [tangdeck_wav_tool.py](file:///c:/Users/abder/Personal%20projects/TangDeck/host/python/tangdeck_wav_tool.py) provides an optional `--prefilter-20k` linear-phase 127-tap Kaiser-windowed sinc low-pass FIR (`f_c = 20.0 kHz`, `beta = 8.6`) during WAV preparation, energy above `20.69 kHz` is attenuated before SDRAM upload while keeping FPGA resource usage at just **1 DSP slice (`1 × MULTALU36X18`)** for both stereo decks (`deck_engine_dual.sv`).
+- Because real musical audio is already steep-rolloff band-limited below `20 kHz`, and [tangdeck_wav_tool.py](../../host/python/tangdeck_wav_tool.py) provides an optional `--prefilter-20k` linear-phase 127-tap Kaiser-windowed sinc low-pass FIR (`f_c = 20.0 kHz`, `beta = 8.6`) during WAV preparation, energy above `20.69 kHz` is attenuated before SDRAM upload while keeping FPGA resource usage at just **1 DSP slice (`1 × MULTALU36X18`)** for both stereo decks (`deck_engine_dual.sv`).

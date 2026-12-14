@@ -1,6 +1,6 @@
 # Day-1 Hardware Bring-Up Guide: `PCM5102MK 2.0` I2S DAC & `Lenovo A200` Stereo Speakers
 
-> **Status:** All FPGA I2S clocking (`rPLL #2 = 12.295 MHz`), Gray Async CDC FIFO, `24-bit` Philips I2S transmitter (`BCK = 3.074 MHz`, `LRCK = 48.026 kHz`), `audio_pace_mode=1` zero-drift pacing, and built-in `1 kHz / 500 Hz` stereo Test Tone are verified on physical `GW2AR-18C` silicon (`[MEASURED]`). This guide covers physical speaker hookup once the `PCM5102MK 2.0` DAC and `Lenovo A200` speakers arrive.
+> **Status:** FPGA I2S clocking (`rPLL #2 = 12.295 MHz`), Gray Async CDC FIFO, `24-bit` Philips I2S transmitter (`BCK = 3.074 MHz`, `LRCK = 48.026 kHz`), `audio_pace_mode=1` synchronized pacing, and the built-in `1 kHz / 500 Hz` stereo Test Tone are verified in RTL simulation and over `COM9` (`[MEASURED]`). Physical `PCM5102MK 2.0` analog output and `Lenovo A200` speaker playback await Day-1 hookup.
 
 ---
 
@@ -37,9 +37,9 @@ Verify against [constraints/tang_nano_20k_phase5_6.cst](../../constraints/tang_n
 4. **Software Failsafe for Swapped AliExpress Silkscreens (`SWAP BCK/DATA`):**
    - If the output is silent or loud white-noise static, some `PCM5102MK 2.0` batches label `BCK`/`DIN` swapped.
    - Click **`SWAP: OFF` → `SWAP: ON`** directly inside the **`HARDWARE`** tab — this dynamically swaps FPGA Pins `29` and `30` in hardware with **zero rewiring and zero bitstream rebuild**.
-5. **Switch to Live Zero-Drift DJ Playback:**
+5. **Switch to Synchronized Live DJ Playback:**
    - Click **`TONE: ON` → `TONE: OFF`**.
-   - Set **`DAC PACE`** to **`rPLL #2`** (or click **`I2S` / `72M`** pill in the mixer bay so it lights **`I2S`** emerald — `audio_pace_mode = 1`, zero CDC drift).
+   - Set **`DAC PACE`** to **`rPLL #2`** (or click **`I2S` / `72M`** pill in the mixer bay so it lights **`I2S`** emerald — `audio_pace_mode = 1`, synchronized `48.026 kHz` pacing).
    - Open the **`LIBRARY`** tab and click **`LOAD DEMO`** (or drag-and-drop personal `.wav` files onto Deck A / Deck B).
    - Engage **`LIMITER`** in the center mixer bay, press **`PLAY`** on Deck A and Deck B, and gradually raise the `Lenovo A200` volume dial.
 
@@ -51,4 +51,4 @@ Verify against [constraints/tang_nano_20k_phase5_6.cst](../../constraints/tang_n
 2. **0:15–0:30 — Live Dual-Deck Beatmatch:** Play Deck A (`125 BPM`) and Deck B (`128 BPM`), slide Deck B's `±16%` outer Tempo Fader down `-2.3%` (`0.977x`) to lock tempo, and blend with Channel `1`/`2` faders and Crossfader.
 3. **0:30–0:50 — Real-Time DSP & 32-Band FFT:** Engage `BASS KILL` on Deck A (show the lower FFT bands drop `~20 dB` while audible sub-bass cuts out cleanly), then sweep the bipolar `FILTER` knob (`LPF ↔ HPF`) with `Q3` resonance.
 4. **0:50–1:10 — Autonomous `1.0s` Loop & Limiter:** Trigger a `1.0s` Auto Loop pad, push EQ/gain into `LIMITER` (`GR` meter lighting cleanly without harsh clipping).
-5. **1:10–1:30 — Hardware `0-LSB` Verification Proof:** Press `REC`, perform a few crossfader/filter moves, stop recording, switch Center OLED to **`RECORD`**, and click **`VERIFY 0-LSB`** to show the emerald **`0-LSB BIT-EXACT`** CRC-32 match against the C++20 reference model live on camera.
+5. **1:10–1:30 — Hardware `0-LSB` Recording Verification:** Press `REC`, perform a few crossfader/filter moves, stop recording, switch Center OLED to **`RECORD`**, and click **`VERIFY 0-LSB`** to show the emerald **`0-LSB BIT-EXACT`** CRC-32 match against the C++20 reference model live on camera.

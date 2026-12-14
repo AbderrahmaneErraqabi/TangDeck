@@ -27,7 +27,7 @@ Both hardened Phase 3B (`+1.575 ns`) and Phase 3C (`+1.715 ns`) exceed the `>= +
 
 ## 2. Verilator 5.054 Bit-Exact Digest Gate (`[SIMULATED]`)
 
-Executed via `scripts/run_phase3c_verilator.ps1` (`--lint-only -Wall`: `0` warnings) comparing [tangdeck_phase3c_stress_top.sv](file:///c:/Users/abder/Personal%20projects/TangDeck/rtl/top/tangdeck_phase3c_stress_top.sv) against C++20 `Phase3bPipeline` (`tangdeck_ref`):
+Executed via `scripts/run_phase3c_verilator.ps1` (`--lint-only -Wall`: `0` warnings) comparing [tangdeck_phase3c_stress_top.sv](../../rtl/top/tangdeck_phase3c_stress_top.sv) against C++20 `Phase3bPipeline` (`tangdeck_ref`):
 
 | Test Gate | Mode | Frames | Latency (`[min,max]` cyc) | Initiation Interval (`[min,max]` cyc) | Busy % | Clip Count `(L, R)` | Output IEEE CRC-32 | Missed Deadlines | Tag |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
@@ -40,7 +40,7 @@ Executed via `scripts/run_phase3c_verilator.ps1` (`--lint-only -Wall`: `0` warni
 ## 3. Physical Silicon Execution & 10-Minute Stress Soak (`[MEASURED]`)
 
 **SRAM Programming:** `scripts/program_sram_gowin.ps1` -> `--device GW2AR-18C --cable-index 5 --operation_index 2` (`ExitCode = 0`, `Elapsed = 5.35 s`, `FlashWrites = 0`).  
-**Verification Script:** `host/python/scripts/run_phase3c_stress_hw.py` against physical `COM9 @ 3,000,000 baud` ([phase3c_stress_hw.json](file:///c:/Users/abder/Personal%20projects/TangDeck/artifacts/phase3c_stress_hw.json)).
+**Verification Script:** `host/python/scripts/run_phase3c_stress_hw.py` against physical `COM9 @ 3,000,000 baud` (`artifacts/phase3c_stress_hw.json` (generated locally)).
 
 ### 3.1 Short Deterministic Silicon Gates (`[MEASURED]`)
 1. **`4,800`-frame (`0.1 s @ 48 kHz`) Paced Silicon Run:**
@@ -67,6 +67,6 @@ Executed via `scripts/run_phase3c_verilator.ps1` (`--lint-only -Wall`: `0` warni
 | **Cumulative Clip Counts `(L, R)`** | `(19,582,480, 19,569,231)` | Exercises full saturation + noise-shaping paths across all 16 regimes |
 | **Final Output IEEE CRC-32** | **`0xE75923C3`** | Deterministic hardware signature |
 
-![Phase 3C 10-Min Stress Telemetry](file:///c:/Users/abder/Personal%20projects/TangDeck/docs/reports/plots/phase3c_stress_telemetry.png)
+![Phase 3C 10-Min Stress Telemetry](plots/phase3c_stress_telemetry.png)
 
 **Verdict:** Phase 3C closes all timing, cycle-budget, and endurance gates with **`0` missed deadlines across 28.8M stereo frames** and **`83.100%` cycle headroom** remaining inside the `72.000 MHz` `clk_sys` budget.

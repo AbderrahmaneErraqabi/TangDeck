@@ -1,7 +1,6 @@
 # TangDeck Phase 0 Engineering Report
 
 **Target Platform:** Sipeed Tang Nano 20K (`GW2AR-LV18QN88C8/I7`)  
-**Workspace Root:** `C:\Users\abder\Personal projects\TangDeck`  
 **Host System (`[MEASURED]`):** Windows 11 Pro (`10.0.26300`, Build `26300`), 13th Gen Intel Core i5-13450HX (10C/16T, job cap `-j 4`), `16,373,720 KB` (~15.62 GiB) RAM.
 
 ---
@@ -31,7 +30,7 @@ Verified via `programmer_cli.exe --help` (`--operation_index 2`: `SRAM Program`,
 
 - **Physical UART Port:** `COM9` (`MI_01`, `FTDIBUS`)
 - **Physical JTAG Interface:** `MI_00`, `Gowin USB Cable(WINUSB)` (`--cable-index 5`)
-- **Verified Pinout ([tang_nano_20k_pinout.md](file:///C:/Users/abder/Personal%20projects/TangDeck/docs/hardware/tang_nano_20k_pinout.md)):**
+- **Verified Pinout ([tang_nano_20k_pinout.md](../hardware/tang_nano_20k_pinout.md)):**
   - `clk_27m`: Pin `4` (`LPLL1_T_in`), `uart_tx`: Pin `69` (`IOT50A`), `uart_rx`: Pin `70` (`IOT44B`) — **physically confirmed polarity on `COM9`**
   - `led_n[0..5]` (active-low): Pins `15..20`
   - `btn_s1`: Pin `88` (`PULL_MODE=DOWN`), `btn_s2`: Pin `87` (`PULL_MODE=DOWN`, confirmed non-resetting at idle)
