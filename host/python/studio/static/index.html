@@ -10,40 +10,42 @@
 <body>
   <div class="viewport-wrap">
     <div class="hardware-chassis">
-      <!-- SLIM TOP TELEMETRY STRIP -->
-      <header class="telemetry-strip">
-        <div class="telemetry-left">
-          <div class="brand-wordmark">
-            <span class="brand-mark">TANGDECK</span>
-            <span class="brand-tag">48 kHz Q1.15</span>
-          </div>
-          <div id="conn-badge" class="status-pill status-offline">
-            <span class="dot"></span>
-            <span id="conn-text">CONNECTING...</span>
-          </div>
-          <button id="btn-reconnect" class="hw-btn hw-btn-xs" type="button" title="Reconnect FPGA serial link">Reconnect</button>
+      <!-- MINIMAL 34PX CHASSIS BEZEL HEADER STRIP -->
+      <header class="chassis-bezel-header">
+        <div class="bezel-left">
+          <span class="brand-engraved">TANGDECK</span>
+          <span class="bezel-sep"></span>
+          <span id="conn-badge" class="status-inline status-offline">
+            <span class="status-dot"></span>
+            <span id="conn-text" class="mono">CONNECTING</span>
+          </span>
+          <button id="btn-reconnect" class="hw-switch hw-switch-xs" type="button" title="Reconnect FPGA serial link">RECONNECT</button>
         </div>
 
-        <div class="telemetry-right">
-          <div class="tech-pill mono" id="chip-clk">GW2AR-18C · 72 MHz</div>
-          <div class="tech-pill mono" id="chip-sdram">SDRAM 8 MiB</div>
-          <div class="tech-pill mono" id="chip-pll2">rPLL #2 I2S</div>
-          <div class="tech-pill mono" id="chip-dsp">DSP 0%</div>
-          <div class="tech-pill mono" id="chip-hz">0.0 Hz</div>
+        <div class="bezel-right mono">
+          <span id="chip-clk">GW2AR-18C · 72MHz</span>
+          <span class="silk-dot-sep">·</span>
+          <span class="silk-metric"><span class="micro-dot warn" id="dot-sdram"></span><span id="chip-sdram">SDRAM 8MiB</span></span>
+          <span class="silk-dot-sep">·</span>
+          <span class="silk-metric"><span class="micro-dot warn" id="dot-pll2"></span><span id="chip-pll2">rPLL2</span></span>
+          <span class="silk-dot-sep">·</span>
+          <span id="chip-dsp">DSP 0%</span>
+          <span class="silk-dot-sep">·</span>
+          <span id="chip-hz">0Hz</span>
         </div>
       </header>
 
-      <!-- TOP RECESSED OLED DISPLAY BAR (3 EQUAL-HEIGHT SCREENS) -->
+      <!-- TOP RECESSED 3-SCREEN OLED BAR -->
       <section class="oled-bar" aria-label="OLED Displays">
         <!-- LEFT OLED: DECK A -->
-        <div class="oled-bezel oled-deck oled-a" id="oled-deck-a">
+        <div class="oled-glass oled-deck oled-a" id="oled-deck-a">
           <div class="oled-head">
             <div class="oled-title-group">
-              <span class="deck-pip deck-pip-a">A</span>
+              <span class="oled-deck-tag tag-a">A</span>
               <span class="oled-track-title" id="a-filename">No Track Loaded</span>
             </div>
             <div class="oled-badges">
-              <button class="oled-badge-btn mono" id="a-loop-badge" type="button" title="Toggle Deck A Loop">LOOP</button>
+              <button class="oled-loop-ind mono" id="a-loop-badge" type="button" title="Toggle Deck A Loop">LOOP</button>
               <span class="oled-pitch mono" id="a-pitch-oled">+0.0%</span>
               <span class="oled-time mono"><span id="a-time">00:00.0</span> / <span id="a-dur">00:00.0</span></span>
             </div>
@@ -57,8 +59,8 @@
           </div>
         </div>
 
-        <!-- CENTER OLED: TABBED UTILITY SCREEN -->
-        <div class="oled-bezel oled-center">
+        <!-- CENTER OLED: TABBED UTILITY SCREEN (SPECTRUM DEFAULT) -->
+        <div class="oled-glass oled-center">
           <div class="oled-tab-bar">
             <div class="oled-tabs" role="tablist">
               <button class="oled-tab active" type="button" role="tab" data-oled-tab="spectrum">SPECTRUM</button>
@@ -66,58 +68,70 @@
               <button class="oled-tab" type="button" role="tab" data-oled-tab="record">RECORD</button>
               <button class="oled-tab" type="button" role="tab" data-oled-tab="hardware">HARDWARE</button>
             </div>
-            <div class="oled-status-pill mono" id="oled-status-pill">FRAME #0</div>
+            <span class="oled-status-pill mono" id="oled-status-pill">FRAME #0</span>
           </div>
 
           <div class="oled-tab-body">
-            <!-- TAB 1: SPECTRUM -->
+            <!-- TAB 1: SPECTRUM (DEFAULT) -->
             <div class="oled-pane active" id="oled-pane-spectrum">
               <div class="canvas-frame fft-frame">
                 <canvas id="fft-canvas"></canvas>
               </div>
             </div>
 
-            <!-- TAB 2: LIBRARY -->
+            <!-- TAB 2: CDJ OLED TRACK BROWSER -->
             <div class="oled-pane" id="oled-pane-library">
-              <div class="lib-toolbar">
-                <button id="btn-load-presets" class="hw-btn hw-btn-accent" type="button">Load Demo Stems (1-Click)</button>
-                <label class="lib-chk" title="Apply 20 kHz Kaiser anti-imaging pre-filter on upload">
+              <div class="lib-header-bar">
+                <div class="lib-actions">
+                  <button class="oled-act-btn act-a" id="btn-lib-load-a" type="button">+ LOAD A</button>
+                  <button class="oled-act-btn act-b" id="btn-lib-load-b" type="button">+ LOAD B</button>
+                  <button class="oled-act-btn act-demo" id="btn-load-presets" type="button">LOAD DEMO</button>
+                </div>
+                <label class="lib-pf-toggle mono" title="Apply 20 kHz Kaiser anti-imaging pre-filter">
                   <input type="checkbox" id="prefilter-20k" checked />
                   <span>20k PF</span>
                 </label>
               </div>
-              <div class="lib-drops">
-                <div class="lib-drop lib-drop-a" id="a-dropzone">
+
+              <div class="lib-browser-list">
+                <div class="lib-row lib-row-slot" id="a-dropzone" title="Drop .wav or click + LOAD A">
                   <input type="file" id="a-file-input" accept=".wav,audio/wav" hidden />
-                  <div class="lib-drop-head">
-                    <span class="deck-pip deck-pip-a">DECK A</span>
-                    <label class="hw-btn hw-btn-xs" for="a-file-input">Browse .WAV</label>
-                  </div>
-                  <div class="lib-drop-meta mono" id="a-lib-meta">Drop .wav here · 48 kHz SDRAM Slot A</div>
-                  <div class="oled-prog hidden" id="a-upload-wrap">
+                  <span class="lib-row-tag tag-a mono">SLOT A</span>
+                  <span class="lib-row-text mono" id="a-lib-meta">Empty — drop .wav file</span>
+                  <div class="oled-inline-prog hidden" id="a-upload-wrap">
                     <div class="oled-prog-bar"><div class="oled-prog-fill fill-a" id="a-upload-fill"></div></div>
-                    <div class="oled-prog-txt mono" id="a-upload-text">Uploading...</div>
+                    <span class="oled-prog-txt mono" id="a-upload-text">0%</span>
                   </div>
                 </div>
-                <div class="lib-drop lib-drop-b" id="b-dropzone">
+
+                <div class="lib-row lib-row-slot" id="b-dropzone" title="Drop .wav or click + LOAD B">
                   <input type="file" id="b-file-input" accept=".wav,audio/wav" hidden />
-                  <div class="lib-drop-head">
-                    <span class="deck-pip deck-pip-b">DECK B</span>
-                    <label class="hw-btn hw-btn-xs" for="b-file-input">Browse .WAV</label>
-                  </div>
-                  <div class="lib-drop-meta mono" id="b-lib-meta">Drop .wav here · 48 kHz SDRAM Slot B</div>
-                  <div class="oled-prog hidden" id="b-upload-wrap">
+                  <span class="lib-row-tag tag-b mono">SLOT B</span>
+                  <span class="lib-row-text mono" id="b-lib-meta">Empty — drop .wav file</span>
+                  <div class="oled-inline-prog hidden" id="b-upload-wrap">
                     <div class="oled-prog-bar"><div class="oled-prog-fill fill-b" id="b-upload-fill"></div></div>
-                    <div class="oled-prog-txt mono" id="b-upload-text">Uploading...</div>
+                    <span class="oled-prog-txt mono" id="b-upload-text">0%</span>
                   </div>
                 </div>
+
+                <button class="lib-row lib-row-preset" id="btn-preset-row-a" type="button">
+                  <span class="lib-row-idx mono">01</span>
+                  <span class="lib-row-text mono">Demo Stem A · 125 BPM Groove</span>
+                  <span class="lib-row-hint mono">LOAD STEMS</span>
+                </button>
+
+                <button class="lib-row lib-row-preset" id="btn-preset-row-b" type="button">
+                  <span class="lib-row-idx mono">02</span>
+                  <span class="lib-row-text mono">Demo Stem B · 128 BPM Synth</span>
+                  <span class="lib-row-hint mono">LOAD STEMS</span>
+                </button>
               </div>
             </div>
 
-            <!-- TAB 3: RECORD & 0-LSB VERIFY -->
+            <!-- TAB 3: SDRAM MIX RECORDER & 0-LSB VERIFY -->
             <div class="oled-pane" id="oled-pane-record">
               <div class="rec-row-top">
-                <button class="hw-btn hw-btn-rec" id="btn-rec-toggle" type="button">START REC</button>
+                <button class="hw-switch hw-switch-rec" id="btn-rec-toggle" type="button">START REC</button>
                 <div class="rec-meter-col">
                   <div class="oled-prog-bar"><div class="oled-prog-fill fill-rec" id="rec-cap-fill"></div></div>
                   <div class="rec-meta-line mono">
@@ -125,7 +139,7 @@
                     <span id="rec-status-lbl">IDLE</span>
                   </div>
                 </div>
-                <button class="hw-btn hw-btn-verify" id="btn-verify-0lsb" type="button" disabled>Verify 0-LSB (C++20)</button>
+                <button class="hw-switch hw-switch-verify" id="btn-verify-0lsb" type="button" disabled>VERIFY 0-LSB</button>
               </div>
 
               <div class="oled-prog hidden" id="rec-dl-wrap">
@@ -135,30 +149,30 @@
 
               <div class="rec-player-row">
                 <audio id="rec-audio" controls preload="none"></audio>
-                <a id="rec-download-link" class="hw-btn hw-btn-xs disabled" href="/api/recordings/latest.wav" download="tangdeck_hw_mix.wav">.WAV</a>
+                <a id="rec-download-link" class="hw-switch hw-switch-xs disabled" href="/api/recordings/latest.wav" download="tangdeck_hw_mix.wav">.WAV</a>
               </div>
 
               <div id="verify-banner" class="verify-banner hidden">
-                <span class="verify-badge" id="verify-badge">0-LSB BIT-EXACT</span>
+                <span class="verify-badge mono" id="verify-badge">0-LSB BIT-EXACT</span>
                 <span class="verify-details mono" id="verify-details">--</span>
               </div>
             </div>
 
-            <!-- TAB 4: HARDWARE & EVENT LOGGER -->
+            <!-- TAB 4: PCM5102A HARDWARE & EVENT LOGGER -->
             <div class="oled-pane" id="oled-pane-hardware">
               <div class="hw-cfg-grid">
                 <div class="hw-cfg-row">
-                  <span class="hw-cfg-lbl">DAC PACE</span>
-                  <button class="hw-btn hw-btn-xs active" id="btn-pace-0" type="button">72M</button>
-                  <button class="hw-btn hw-btn-xs" id="btn-pace-1" type="button">rPLL #2</button>
+                  <span class="hw-cfg-lbl mono">DAC PACE</span>
+                  <button class="hw-switch hw-switch-xs active" id="btn-pace-0" type="button">72M</button>
+                  <button class="hw-switch hw-switch-xs" id="btn-pace-1" type="button">rPLL #2</button>
                   <span class="hw-cdc mono">UND:<strong id="i2s-und-cnt">0</strong> OVF:<strong id="i2s-ovf-cnt">0</strong></span>
-                  <button class="hw-btn hw-btn-xs" id="btn-clear-i2s-err" type="button">Clr</button>
+                  <button class="hw-switch hw-switch-xs" id="btn-clear-i2s-err" type="button">CLR</button>
                 </div>
                 <div class="hw-cfg-row">
-                  <button class="hw-btn hw-btn-xs active" id="btn-i2s-en" type="button">I2S: ON</button>
-                  <button class="hw-btn hw-btn-xs" id="btn-i2s-mute" type="button">MUTE: OFF</button>
-                  <button class="hw-btn hw-btn-xs" id="btn-i2s-swap" type="button" title="Swap BCK/DATA pins 29-30">SWAP: OFF</button>
-                  <button class="hw-btn hw-btn-xs" id="btn-i2s-tone" type="button">TONE: OFF</button>
+                  <button class="hw-switch hw-switch-xs active" id="btn-i2s-en" type="button">I2S: ON</button>
+                  <button class="hw-switch hw-switch-xs" id="btn-i2s-mute" type="button">MUTE: OFF</button>
+                  <button class="hw-switch hw-switch-xs" id="btn-i2s-swap" type="button" title="Swap BCK/DATA pins 29-30">SWAP: OFF</button>
+                  <button class="hw-switch hw-switch-xs" id="btn-i2s-tone" type="button">TONE: OFF</button>
                 </div>
               </div>
               <div class="evlog-wrap">
@@ -176,14 +190,14 @@
         </div>
 
         <!-- RIGHT OLED: DECK B -->
-        <div class="oled-bezel oled-deck oled-b" id="oled-deck-b">
+        <div class="oled-glass oled-deck oled-b" id="oled-deck-b">
           <div class="oled-head">
             <div class="oled-title-group">
-              <span class="deck-pip deck-pip-b">B</span>
+              <span class="oled-deck-tag tag-b">B</span>
               <span class="oled-track-title" id="b-filename">No Track Loaded</span>
             </div>
             <div class="oled-badges">
-              <button class="oled-badge-btn mono" id="b-loop-badge" type="button" title="Toggle Deck B Loop">LOOP</button>
+              <button class="oled-loop-ind mono" id="b-loop-badge" type="button" title="Toggle Deck B Loop">LOOP</button>
               <span class="oled-pitch mono" id="b-pitch-oled">+0.0%</span>
               <span class="oled-time mono"><span id="b-time">00:00.0</span> / <span id="b-dur">00:00.0</span></span>
             </div>
@@ -198,49 +212,97 @@
         </div>
       </section>
 
-      <!-- MAIN 3-COLUMN HARDWARE DECK SURFACE -->
+      <!-- CONTINUOUS 3-COLUMN MACHINED FACEPLATE (RECESSED SEAMS ONLY) -->
       <main class="deck-surface">
-        <!-- DECK A PANEL (LEFT) -->
-        <section class="deck-bay deck-a" id="panel-deck-a" data-deck="a">
+        <!-- DECK A FACEPLATE (LEFT) -->
+        <section class="deck-zone deck-a" id="panel-deck-a" data-deck="a">
           <div class="deck-upper deck-upper-a">
             <!-- Outer Left Tempo Fader -->
             <div class="tempo-column">
-              <div class="ctrl-label">TEMPO ±16%</div>
+              <div class="silk-label">TEMPO ±16%</div>
               <div class="tempo-fader-mount" id="a-pitch-fader"></div>
               <div class="tempo-readout mono" id="a-pitch-readout">+0.0%</div>
-              <button class="hw-btn hw-btn-xs pitch-reset-btn" id="a-pitch-reset" type="button">0% RESET</button>
+              <button class="hw-switch hw-switch-xs pitch-reset-btn" id="a-pitch-reset" type="button">0%</button>
             </div>
 
-            <!-- Brushed Anodized Jog Wheel -->
+            <!-- Machined Brushed-Metal Jog Platter -->
             <div class="jog-column">
               <div class="jog-mount" id="a-jog"></div>
             </div>
           </div>
 
-          <!-- 2x4 Hardware Performance Pad Grid -->
-          <div class="pad-grid" aria-label="Deck A Performance Pads">
-            <button class="hw-pad pad-loop" type="button" data-deck="a" data-loop-s="0.5"><span class="pad-led"></span><span class="pad-txt">0.5s</span></button>
-            <button class="hw-pad pad-loop" type="button" data-deck="a" data-loop-s="1"><span class="pad-led"></span><span class="pad-txt">1.0s</span></button>
-            <button class="hw-pad pad-loop" type="button" data-deck="a" data-loop-s="2"><span class="pad-led"></span><span class="pad-txt">2.0s</span></button>
-            <button class="hw-pad pad-loop" type="button" data-deck="a" data-loop-s="4"><span class="pad-led"></span><span class="pad-txt">4.0s</span></button>
+          <!-- 2x4 Rubberized Hardware Performance Pad Bank -->
+          <div class="pad-bank" aria-label="Deck A Performance Pads">
+            <div class="pad-section-rule">
+              <span class="rule-line"></span>
+              <span class="rule-title">AUTO LOOP (SDRAM)</span>
+              <span class="rule-line"></span>
+            </div>
 
-            <button class="hw-pad pad-play" id="a-btn-play" type="button" title="Shortcut: Q"><span class="pad-led"></span><span class="pad-txt" id="a-play-label">PLAY</span></button>
-            <button class="hw-pad" id="a-btn-set-cue" type="button"><span class="pad-led"></span><span class="pad-txt">SET CUE</span></button>
-            <button class="hw-pad" id="a-btn-jump-cue" type="button"><span class="pad-led"></span><span class="pad-txt">JUMP CUE</span></button>
-            <button class="hw-pad pad-kill" id="a-bass-kill" type="button" title="Shortcut: 1"><span class="pad-led"></span><span class="pad-txt">BASS KILL</span></button>
+            <div class="loop-hdr-row">
+              <button class="loop-hdr-tab" type="button" data-deck="a" data-loop-s="0.5"><span class="tab-bar"></span><span>1/4 LOOP</span></button>
+              <button class="loop-hdr-tab" type="button" data-deck="a" data-loop-s="1"><span class="tab-bar"></span><span>1/2 LOOP</span></button>
+              <button class="loop-hdr-tab" type="button" data-deck="a" data-loop-s="2"><span class="tab-bar"></span><span>1 BAR</span></button>
+              <button class="loop-hdr-tab" type="button" data-deck="a" data-loop-s="4"><span class="tab-bar"></span><span>2 BAR</span></button>
+            </div>
+
+            <div class="pad-grid">
+              <!-- Row 1: Auto Loop Pads -->
+              <button class="hw-pad pad-loop" type="button" data-deck="a" data-loop-s="0.5">
+                <div class="pad-row-top"><span class="pad-badge mono">0.5s</span><span class="pad-loop-pill"><span class="pad-led-pip"></span><span class="pad-loop-state">LOOP</span></span></div>
+                <div class="pad-row-bot"><span class="pad-idx mono">1</span></div>
+              </button>
+              <button class="hw-pad pad-loop" type="button" data-deck="a" data-loop-s="1">
+                <div class="pad-row-top"><span class="pad-badge mono">1.0s</span><span class="pad-loop-pill"><span class="pad-led-pip"></span><span class="pad-loop-state">LOOP</span></span></div>
+                <div class="pad-row-bot"><span class="pad-idx mono">2</span></div>
+              </button>
+              <button class="hw-pad pad-loop" type="button" data-deck="a" data-loop-s="2">
+                <div class="pad-row-top"><span class="pad-badge mono">2.0s</span><span class="pad-loop-pill"><span class="pad-led-pip"></span><span class="pad-loop-state">LOOP</span></span></div>
+                <div class="pad-row-bot"><span class="pad-idx mono">3</span></div>
+              </button>
+              <button class="hw-pad pad-loop" type="button" data-deck="a" data-loop-s="4">
+                <div class="pad-row-top"><span class="pad-badge mono">4.0s</span><span class="pad-loop-pill"><span class="pad-led-pip"></span><span class="pad-loop-state">LOOP</span></span></div>
+                <div class="pad-row-bot"><span class="pad-idx mono">4</span></div>
+              </button>
+
+              <!-- Row 2: Transport & Isolator -->
+              <button class="hw-pad pad-play" id="a-btn-play" type="button" title="Shortcut: Q">
+                <div class="pad-row-top"><span class="pad-badge badge-play mono" id="a-play-icon">▶</span><span class="pad-keycap mono">Q</span></div>
+                <div class="pad-row-bot"><span class="pad-legend" id="a-play-label">PLAY</span></div>
+              </button>
+              <button class="hw-pad pad-cue" id="a-btn-jump-cue" type="button">
+                <div class="pad-row-top"><span class="pad-badge badge-cue">CUE</span></div>
+                <div class="pad-row-bot"><span class="pad-legend">JUMP</span></div>
+              </button>
+              <button class="hw-pad pad-set" id="a-btn-set-cue" type="button">
+                <div class="pad-row-top"><span class="pad-badge badge-set">SET</span></div>
+                <div class="pad-row-bot"><span class="pad-legend">MARK CUE</span></div>
+              </button>
+              <button class="hw-pad pad-kill" id="a-bass-kill" type="button" title="Shortcut: 1">
+                <div class="pad-row-top"><span class="pad-badge badge-kill">KILL</span><span class="pad-keycap mono">1</span></div>
+                <div class="pad-row-bot"><span class="pad-legend">BASS ISO</span></div>
+              </button>
+            </div>
           </div>
         </section>
 
-        <!-- CENTER HARDWARE MIXER COLUMN -->
-        <section class="mixer-bay" aria-label="Center Hardware Mixer">
-          <!-- Top Action Row -->
-          <div class="mixer-top-actions">
-            <button class="hw-btn hw-btn-load-a" id="btn-load-a" type="button">LOAD A</button>
-            <button class="hw-btn hw-btn-mixer-rec" id="btn-mixer-rec" type="button"><span class="rec-dot"></span><span>REC</span></button>
-            <button class="hw-btn hw-btn-load-b" id="btn-load-b" type="button">LOAD B</button>
+        <!-- CENTER MIXER FACEPLATE -->
+        <section class="mixer-zone" aria-label="Center Hardware Mixer">
+          <!-- Silkscreen CONTROL Rule + Flush Switches -->
+          <div class="mixer-control-header">
+            <div class="pad-section-rule">
+              <span class="rule-line"></span>
+              <span class="rule-title">CONTROL</span>
+              <span class="rule-line"></span>
+            </div>
+            <div class="mixer-top-switches">
+              <button class="hw-switch hw-switch-load-a" id="btn-load-a" type="button">LOAD A</button>
+              <button class="hw-switch hw-switch-rec" id="btn-mixer-rec" type="button"><span class="rec-dot"></span><span>REC</span></button>
+              <button class="hw-switch hw-switch-load-b" id="btn-load-b" type="button">LOAD B</button>
+            </div>
           </div>
 
-          <!-- Dual-Column Knobs + Center Textured Inset Bay -->
+          <!-- Dual-Column Machined Knobs + Recessed Center Metering Bay -->
           <div class="mixer-matrix">
             <!-- Channel A Knobs -->
             <div class="knob-col">
@@ -256,15 +318,15 @@
               </div>
             </div>
 
-            <!-- Center Textured Inset Bay -->
-            <div class="center-inset-bay">
-              <div class="master-top-row">
+            <!-- Recessed Center Metering Bay -->
+            <div class="center-meter-bay">
+              <div class="master-knob-wrap">
                 <div id="mix-knob-master"></div>
-                <button class="hw-btn hw-btn-xs pace-pill" id="btn-dac-pace-pill" type="button" title="Toggle DAC Pacing (72M vs rPLL #2)">72M</button>
+                <button class="hw-switch hw-switch-xs pace-pill" id="btn-dac-pace-pill" type="button" title="Toggle DAC Pacing (72M vs rPLL #2)">72M</button>
               </div>
 
               <div class="limiter-block">
-                <button class="hw-btn hw-btn-xs lim-btn" id="btn-limiter" type="button">LIMITER: OFF</button>
+                <button class="hw-switch hw-switch-xs lim-btn" id="btn-limiter" type="button">LIMITER: OFF</button>
                 <div class="gr-head mono">
                   <span>GR</span>
                   <span id="gr-db-val">0.0 dB</span>
@@ -315,7 +377,7 @@
             </div>
           </div>
 
-          <!-- Channel Volume Faders + Pre-Fader VU -->
+          <!-- Flush Channel Volume Faders + Pre-Fader VU -->
           <div class="ch-faders-row">
             <div class="pvu-wrap">
               <div class="clip-led" id="a-clip-led" title="Deck A Clip"></div>
@@ -325,13 +387,13 @@
             </div>
 
             <div class="ch-fader-unit">
-              <div class="ch-led-num ch-led-a mono">1</div>
+              <div class="ch-silk-num mono">— 1 —</div>
               <div class="ch-fader-mount" id="mix-fader-a"></div>
               <div class="ch-fader-val mono" id="mix-gain-a-val">1.00</div>
             </div>
 
             <div class="ch-fader-unit">
-              <div class="ch-led-num ch-led-b mono">2</div>
+              <div class="ch-silk-num mono">— 2 —</div>
               <div class="ch-fader-mount" id="mix-fader-b"></div>
               <div class="ch-fader-val mono" id="mix-gain-b-val">1.00</div>
             </div>
@@ -344,54 +406,97 @@
             </div>
           </div>
 
-          <!-- Bottom Crossfader Bay -->
-          <div class="xfade-bay">
+          <!-- Flush Crossfader Section -->
+          <div class="xfade-section">
             <div class="xfade-head">
               <span class="xfade-end mono xfade-a">A</span>
-              <button class="hw-btn hw-btn-xs" id="btn-xfade-curve" type="button">EQ-PWR</button>
+              <div class="xfade-center-meta">
+                <span class="xfade-wordmark">TANGDECK</span>
+                <button class="hw-switch hw-switch-xs xfade-curve-btn" id="btn-xfade-curve" type="button">EQ-PWR</button>
+              </div>
               <span class="xfade-end mono xfade-b">B</span>
             </div>
             <div class="xfade-mount" id="mix-xfade"></div>
           </div>
         </section>
 
-        <!-- DECK B PANEL (RIGHT — MIRRORED SYMMETRY) -->
-        <section class="deck-bay deck-b" id="panel-deck-b" data-deck="b">
+        <!-- DECK B FACEPLATE (RIGHT — MIRRORED SYMMETRY) -->
+        <section class="deck-zone deck-b" id="panel-deck-b" data-deck="b">
           <div class="deck-upper deck-upper-b">
-            <!-- Brushed Anodized Jog Wheel -->
+            <!-- Machined Brushed-Metal Jog Platter -->
             <div class="jog-column">
               <div class="jog-mount" id="b-jog"></div>
             </div>
 
             <!-- Outer Right Tempo Fader -->
             <div class="tempo-column">
-              <div class="ctrl-label">TEMPO ±16%</div>
+              <div class="silk-label">TEMPO ±16%</div>
               <div class="tempo-fader-mount" id="b-pitch-fader"></div>
               <div class="tempo-readout mono" id="b-pitch-readout">+0.0%</div>
-              <button class="hw-btn hw-btn-xs pitch-reset-btn" id="b-pitch-reset" type="button">0% RESET</button>
+              <button class="hw-switch hw-switch-xs pitch-reset-btn" id="b-pitch-reset" type="button">0%</button>
             </div>
           </div>
 
-          <!-- 2x4 Hardware Performance Pad Grid -->
-          <div class="pad-grid" aria-label="Deck B Performance Pads">
-            <button class="hw-pad pad-loop" type="button" data-deck="b" data-loop-s="0.5"><span class="pad-led"></span><span class="pad-txt">0.5s</span></button>
-            <button class="hw-pad pad-loop" type="button" data-deck="b" data-loop-s="1"><span class="pad-led"></span><span class="pad-txt">1.0s</span></button>
-            <button class="hw-pad pad-loop" type="button" data-deck="b" data-loop-s="2"><span class="pad-led"></span><span class="pad-txt">2.0s</span></button>
-            <button class="hw-pad pad-loop" type="button" data-deck="b" data-loop-s="4"><span class="pad-led"></span><span class="pad-txt">4.0s</span></button>
+          <!-- 2x4 Rubberized Hardware Performance Pad Bank -->
+          <div class="pad-bank" aria-label="Deck B Performance Pads">
+            <div class="pad-section-rule">
+              <span class="rule-line"></span>
+              <span class="rule-title">AUTO LOOP (SDRAM)</span>
+              <span class="rule-line"></span>
+            </div>
 
-            <button class="hw-pad pad-play" id="b-btn-play" type="button" title="Shortcut: W"><span class="pad-led"></span><span class="pad-txt" id="b-play-label">PLAY</span></button>
-            <button class="hw-pad" id="b-btn-set-cue" type="button"><span class="pad-led"></span><span class="pad-txt">SET CUE</span></button>
-            <button class="hw-pad" id="b-btn-jump-cue" type="button"><span class="pad-led"></span><span class="pad-txt">JUMP CUE</span></button>
-            <button class="hw-pad pad-kill" id="b-bass-kill" type="button" title="Shortcut: 2"><span class="pad-led"></span><span class="pad-txt">BASS KILL</span></button>
+            <div class="loop-hdr-row">
+              <button class="loop-hdr-tab" type="button" data-deck="b" data-loop-s="0.5"><span class="tab-bar"></span><span>1/4 LOOP</span></button>
+              <button class="loop-hdr-tab" type="button" data-deck="b" data-loop-s="1"><span class="tab-bar"></span><span>1/2 LOOP</span></button>
+              <button class="loop-hdr-tab" type="button" data-deck="b" data-loop-s="2"><span class="tab-bar"></span><span>1 BAR</span></button>
+              <button class="loop-hdr-tab" type="button" data-deck="b" data-loop-s="4"><span class="tab-bar"></span><span>2 BAR</span></button>
+            </div>
+
+            <div class="pad-grid">
+              <!-- Row 1: Auto Loop Pads -->
+              <button class="hw-pad pad-loop" type="button" data-deck="b" data-loop-s="0.5">
+                <div class="pad-row-top"><span class="pad-badge mono">0.5s</span><span class="pad-loop-pill"><span class="pad-led-pip"></span><span class="pad-loop-state">LOOP</span></span></div>
+                <div class="pad-row-bot"><span class="pad-idx mono">1</span></div>
+              </button>
+              <button class="hw-pad pad-loop" type="button" data-deck="b" data-loop-s="1">
+                <div class="pad-row-top"><span class="pad-badge mono">1.0s</span><span class="pad-loop-pill"><span class="pad-led-pip"></span><span class="pad-loop-state">LOOP</span></span></div>
+                <div class="pad-row-bot"><span class="pad-idx mono">2</span></div>
+              </button>
+              <button class="hw-pad pad-loop" type="button" data-deck="b" data-loop-s="2">
+                <div class="pad-row-top"><span class="pad-badge mono">2.0s</span><span class="pad-loop-pill"><span class="pad-led-pip"></span><span class="pad-loop-state">LOOP</span></span></div>
+                <div class="pad-row-bot"><span class="pad-idx mono">3</span></div>
+              </button>
+              <button class="hw-pad pad-loop" type="button" data-deck="b" data-loop-s="4">
+                <div class="pad-row-top"><span class="pad-badge mono">4.0s</span><span class="pad-loop-pill"><span class="pad-led-pip"></span><span class="pad-loop-state">LOOP</span></span></div>
+                <div class="pad-row-bot"><span class="pad-idx mono">4</span></div>
+              </button>
+
+              <!-- Row 2: Transport & Isolator -->
+              <button class="hw-pad pad-play" id="b-btn-play" type="button" title="Shortcut: P / W">
+                <div class="pad-row-top"><span class="pad-badge badge-play mono" id="b-play-icon">▶</span><span class="pad-keycap mono">P</span></div>
+                <div class="pad-row-bot"><span class="pad-legend" id="b-play-label">PLAY</span></div>
+              </button>
+              <button class="hw-pad pad-cue" id="b-btn-jump-cue" type="button">
+                <div class="pad-row-top"><span class="pad-badge badge-cue">CUE</span></div>
+                <div class="pad-row-bot"><span class="pad-legend">JUMP</span></div>
+              </button>
+              <button class="hw-pad pad-set" id="b-btn-set-cue" type="button">
+                <div class="pad-row-top"><span class="pad-badge badge-set">SET</span></div>
+                <div class="pad-row-bot"><span class="pad-legend">MARK CUE</span></div>
+              </button>
+              <button class="hw-pad pad-kill" id="b-bass-kill" type="button" title="Shortcut: 2">
+                <div class="pad-row-top"><span class="pad-badge badge-kill">KILL</span><span class="pad-keycap mono">2</span></div>
+                <div class="pad-row-bot"><span class="pad-legend">BASS ISO</span></div>
+              </button>
+            </div>
           </div>
         </section>
       </main>
+    </div>
 
-      <!-- SLIM FOOTER SHORTCUT BAR -->
-      <footer class="chassis-footer mono">
-        <span>[Q/W] Play A/B · [Space] Sync Toggle · [1/2] Bass Kill · [←/→] Crossfader · [R] Rec · Shift+Drag Fine · Dbl-Click Reset</span>
-        <span>STA 81.2 MHz · 256-pt Streaming FFT · 128-bit HW Event Logger</span>
-      </footer>
+    <!-- QUIET STUDIO SHORTCUT LEGEND OUTSIDE CHASSIS -->
+    <div class="studio-legend mono">
+      [Q/P] Play A/B · [Space] Sync · [1/2] Bass Kill · [←/→] Xfade · [R] Rec · Shift+Drag Fine · Dbl-Click Reset
     </div>
   </div>
 

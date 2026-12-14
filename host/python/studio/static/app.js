@@ -11,7 +11,7 @@ import {
 } from "/static/canvas_views.js";
 
 const SAMPLE_RATE = 48000;
-const DECK_ACCENT = { a: "#f472b6", b: "#60a5fa" };
+const DECK_ACCENT = { a: "#e588a8", b: "#7aa8e8" };
 
 const state = {
   mode: "hardware",
@@ -86,22 +86,9 @@ let activeOledTab = "spectrum";
 const fftRenderer = new SpectrumRenderer(document.getElementById("fft-canvas"));
 
 const ui = {
-  knobs: {
-    a: {},
-    b: {},
-    master: null,
-  },
-  faders: {
-    pitchA: null,
-    pitchB: null,
-    gainA: null,
-    gainB: null,
-    xfade: null,
-  },
-  jogs: {
-    a: null,
-    b: null,
-  },
+  knobs: { a: {}, b: {}, master: null },
+  faders: { pitchA: null, pitchB: null, gainA: null, gainB: null, xfade: null },
+  jogs: { a: null, b: null },
 };
 
 // --- Formatting Helpers ---
@@ -122,11 +109,11 @@ function u15ToDbShort(val) {
 function filterPosLabel(pos) {
   if (pos <= 30) {
     const fc = 80.0 * Math.pow(18000.0 / 80.0, pos / 30.0);
-    return `LPF ${fc >= 1000 ? (fc / 1000).toFixed(1) + "k" : Math.round(fc)}`;
+    return `LP ${fc >= 1000 ? (fc / 1000).toFixed(1) + "k" : Math.round(fc)}`;
   }
   if (pos === 31 || pos === 32) return "OFF";
   const fc = 40.0 * Math.pow(12000.0 / 40.0, (pos - 33) / 30.0);
-  return `HPF ${fc >= 1000 ? (fc / 1000).toFixed(1) + "k" : Math.round(fc)}`;
+  return `HP ${fc >= 1000 ? (fc / 1000).toFixed(1) + "k" : Math.round(fc)}`;
 }
 
 // --- WebSocket & Coalesced Control Dispatch ---
@@ -228,8 +215,10 @@ function buildHardwareControls() {
       step: 128,
       accent,
       mode: "bipolar",
-      size: 42,
+      size: 44,
       label: "HI",
+      endLabelLeft: "MIN",
+      endLabelRight: "MAX",
       formatValue: u15ToDbShort,
       onChange: (val, final) => {
         state.decks[d].eq_high = val;
@@ -247,8 +236,10 @@ function buildHardwareControls() {
       step: 128,
       accent,
       mode: "bipolar",
-      size: 42,
+      size: 44,
       label: "MID",
+      endLabelLeft: "MIN",
+      endLabelRight: "MAX",
       formatValue: u15ToDbShort,
       onChange: (val, final) => {
         state.decks[d].eq_mid = val;
@@ -266,8 +257,10 @@ function buildHardwareControls() {
       step: 128,
       accent,
       mode: "bipolar",
-      size: 42,
+      size: 44,
       label: "LOW",
+      endLabelLeft: "MIN",
+      endLabelRight: "MAX",
       formatValue: u15ToDbShort,
       onChange: (val, final) => {
         state.decks[d].eq_low = val;
@@ -286,8 +279,10 @@ function buildHardwareControls() {
       accent,
       hpfAccent: "#f59e0b",
       mode: "filter",
-      size: 44,
+      size: 46,
       label: "FILTER",
+      endLabelLeft: "LPF",
+      endLabelRight: "HPF",
       formatValue: filterPosLabel,
       onChange: (val, final) => {
         state.decks[d].filter_pos = val;
@@ -322,8 +317,10 @@ function buildHardwareControls() {
     step: 128,
     accent: "#34d399",
     mode: "unipolar",
-    size: 40,
+    size: 42,
     label: "MASTER",
+    endLabelLeft: "0",
+    endLabelRight: "2x",
     formatValue: (v) => (v / 32768).toFixed(2),
     onChange: (val, final) => {
       state.mixer.master_gain = val;
@@ -388,7 +385,7 @@ function buildHardwareControls() {
     step: 128,
     accent: DECK_ACCENT.a,
     centerDetent: false,
-    ticks: 7,
+    ticks: 9,
     onChange: (val, final) => {
       state.mixer.gain_a = val;
       document.getElementById("mix-gain-a-val").textContent = (val / 32768).toFixed(2);
@@ -407,7 +404,7 @@ function buildHardwareControls() {
     step: 128,
     accent: DECK_ACCENT.b,
     centerDetent: false,
-    ticks: 7,
+    ticks: 9,
     onChange: (val, final) => {
       state.mixer.gain_b = val;
       document.getElementById("mix-gain-b-val").textContent = (val / 32768).toFixed(2);
@@ -443,32 +440,33 @@ function renderTopBar() {
 
   if (!state.connected) {
     badge.classList.add("status-offline");
-    text.textContent = "OFFLINE — NO LINK";
+    text.textContent = "OFFLINE";
   } else if (state.mode === "mock") {
     badge.classList.add("status-mock");
-    text.textContent = "MOCK MODE — NO HARDWARE";
+    text.textContent = "MOCK";
   } else {
     badge.classList.add("status-live");
-    text.textContent = `LIVE SILICON · ${state.port || "COM9"} @ 3 Mbaud`;
+    text.textContent = `LIVE · ${state.port || "COM9"}`;
   }
 
   const ping = state.ping || {};
   const t = state.telemetry || {};
   const clkMhz = ping.clk_mhz || 72;
-  document.getElementById("chip-clk").textContent = `GW2AR-18C · ${clkMhz} MHz`;
+  document.getElementById("chip-clk").textContent = `GW2AR-18C · ${clkMhz}MHz`;
 
-  const sdramEl = document.getElementById("chip-sdram");
-  sdramEl.textContent = ping.sdram_ok === 1 ? "SDRAM 8 MiB OK" : "SDRAM 8 MiB";
-  sdramEl.className = "tech-pill mono " + (ping.sdram_ok === 1 ? "ok" : "warn");
+  const dotSdram = document.getElementById("dot-sdram");
+  const sdramOk = ping.sdram_ok === 1;
+  dotSdram.className = "micro-dot " + (sdramOk ? "ok" : "warn");
+  document.getElementById("chip-sdram").textContent = "SDRAM 8MiB";
 
-  const pllEl = document.getElementById("chip-pll2");
-  pllEl.textContent = t.pll2_lock ? "rPLL #2 I2S" : "I2S UNLOCKED";
-  pllEl.className = "tech-pill mono " + (t.pll2_lock ? "ok" : "warn");
+  const dotPll = document.getElementById("dot-pll2");
+  dotPll.className = "micro-dot " + (t.pll2_lock ? "ok" : "warn");
+  document.getElementById("chip-pll2").textContent = "rPLL2";
 
   const maxCyc = t.max_cyc || 0;
   const pct = Math.round((maxCyc / 1500.0) * 100);
   document.getElementById("chip-dsp").textContent = `DSP ${pct}%`;
-  document.getElementById("chip-hz").textContent = `${(t.actual_poll_hz || 0).toFixed(1)} Hz`;
+  document.getElementById("chip-hz").textContent = `${Math.round(t.actual_poll_hz || 0)}Hz`;
 }
 
 function renderPitchReadout(d) {
@@ -491,10 +489,11 @@ function renderDeckControls(d) {
   document.getElementById(`${d}-crc`).textContent = `CRC ${crcHex}`;
   document.getElementById(`${d}-lib-meta`).textContent = dk.loaded
     ? `${dk.filename} · ${fmtTime(dk.frames)} · ${crcHex}`
-    : `Drop .wav here · 48 kHz SDRAM Slot ${d.toUpperCase()}`;
+    : "Empty — drop .wav file";
 
   const btnPlay = document.getElementById(`${d}-btn-play`);
   btnPlay.classList.toggle("active", Boolean(dk.playing));
+  document.getElementById(`${d}-play-icon`).textContent = dk.playing ? "❚❚" : "▶";
   document.getElementById(`${d}-play-label`).textContent = dk.playing ? "PAUSE" : "PLAY";
 
   document.getElementById(`${d}-loop-badge`).classList.toggle("active", Boolean(dk.loop_en));
@@ -503,7 +502,14 @@ function renderDeckControls(d) {
   const loopSpanS = dk.loop_en && dk.loop_end > dk.loop_start ? (dk.loop_end - dk.loop_start) / SAMPLE_RATE : 0;
   document.querySelectorAll(`.pad-loop[data-deck="${d}"]`).forEach((btn) => {
     const dur = Number(btn.dataset.loopS);
-    btn.classList.toggle("active", Boolean(dk.loop_en) && Math.abs(loopSpanS - dur) < 0.08);
+    const active = Boolean(dk.loop_en) && Math.abs(loopSpanS - dur) < 0.08;
+    btn.classList.toggle("active", active);
+    const stateSpan = btn.querySelector(".pad-loop-state");
+    if (stateSpan) stateSpan.textContent = active ? "ACTIVE" : "LOOP";
+  });
+  document.querySelectorAll(`.loop-hdr-tab[data-deck="${d}"]`).forEach((tab) => {
+    const dur = Number(tab.dataset.loopS);
+    tab.classList.toggle("active", Boolean(dk.loop_en) && Math.abs(loopSpanS - dur) < 0.08);
   });
 
   const pct = (dk.speed_ratio - 1.0) * 100.0;
@@ -530,7 +536,7 @@ function renderMixerAndAudioCfg() {
 
   document.getElementById("mix-gain-a-val").textContent = (mx.gain_a / 32768).toFixed(2);
   document.getElementById("mix-gain-b-val").textContent = (mx.gain_b / 32768).toFixed(2);
-  document.getElementById("btn-xfade-curve").textContent = mx.xfade_linear ? "LINEAR" : "EQ-PWR";
+  document.getElementById("btn-xfade-curve").textContent = mx.xfade_linear ? "LIN" : "EQ-PWR";
 
   const ac = state.audio_cfg;
   const limBtn = document.getElementById("btn-limiter");
@@ -538,7 +544,7 @@ function renderMixerAndAudioCfg() {
   limBtn.textContent = `LIMITER: ${ac.limiter_enable ? "ON" : "OFF"}`;
 
   const pacePill = document.getElementById("btn-dac-pace-pill");
-  pacePill.textContent = ac.audio_pace_mode ? "I2S LOCK" : "72M";
+  pacePill.textContent = ac.audio_pace_mode ? "I2S" : "72M";
   pacePill.classList.toggle("locked", Boolean(ac.audio_pace_mode));
 
   document.getElementById("btn-pace-0").classList.toggle("active", !ac.audio_pace_mode);
@@ -715,7 +721,7 @@ function connectWs() {
       const txt = document.getElementById(`${msg.deck}-upload-text`);
       wrap.classList.remove("hidden");
       fill.style.width = `${msg.pct}%`;
-      txt.textContent = `${msg.pct.toFixed(1)}% · ${msg.kib_s} KiB/s · ETA ${msg.eta_s}s`;
+      txt.textContent = `${msg.pct.toFixed(0)}%`;
       if (msg.pct >= 100) {
         setTimeout(() => wrap.classList.add("hidden"), 900);
       }
@@ -753,14 +759,14 @@ function connectWs() {
   };
 }
 
-// --- Upload Handler ---
+// --- Upload & Demo Stem Helpers ---
 async function uploadDeckFile(deck, file) {
   setOledTab("library");
   const prefilter = document.getElementById("prefilter-20k").checked;
   const wrap = document.getElementById(`${deck}-upload-wrap`);
   wrap.classList.remove("hidden");
   document.getElementById(`${deck}-upload-fill`).style.width = "4%";
-  document.getElementById(`${deck}-upload-text`).textContent = `Preparing ${file.name}...`;
+  document.getElementById(`${deck}-upload-text`).textContent = "...";
 
   const fd = new FormData();
   fd.append("file", file);
@@ -768,7 +774,8 @@ async function uploadDeckFile(deck, file) {
   const resp = await fetch(`/api/upload/${deck}`, { method: "POST", body: fd });
   if (!resp.ok) {
     const err = await resp.json().catch(() => ({ detail: resp.statusText }));
-    document.getElementById(`${deck}-upload-text`).textContent = `Error: ${err.detail}`;
+    document.getElementById(`${deck}-upload-text`).textContent = "ERR";
+    document.getElementById(`${deck}-lib-meta`).textContent = `Error: ${err.detail}`;
     return;
   }
   const data = await resp.json();
@@ -778,6 +785,41 @@ async function uploadDeckFile(deck, file) {
   state.decks[deck].hw_crc32 = parseInt(data.hw_crc32, 16);
   state.decks[deck].waveform = data.waveform;
   renderDeckControls(deck);
+}
+
+async function loadDemoStemsAction() {
+  const btn = document.getElementById("btn-load-presets");
+  btn.disabled = true;
+  btn.textContent = "LOADING...";
+  try {
+    const prefilter = document.getElementById("prefilter-20k").checked;
+    const r = await fetch(`/api/presets/load?prefilter_20k=${prefilter ? "true" : "false"}`, { method: "POST" });
+    if (r.ok) {
+      const st = await (await fetch("/api/state")).json();
+      Object.assign(state, st);
+      renderDeckControls("a");
+      renderDeckControls("b");
+    }
+  } finally {
+    btn.disabled = false;
+    btn.textContent = "LOAD DEMO";
+  }
+}
+
+function triggerLoopDuration(d, dur) {
+  const dk = state.decks[d];
+  const curSpanS = dk.loop_en && dk.loop_end > dk.loop_start ? (dk.loop_end - dk.loop_start) / SAMPLE_RATE : 0;
+  if (dk.loop_en && Math.abs(curSpanS - dur) < 0.08) {
+    dk.loop_en = false;
+    sendWs({ type: "deck_cmd", deck: d, action: "loop_toggle" });
+  } else {
+    const span = Math.round(dur * SAMPLE_RATE);
+    dk.loop_en = true;
+    dk.loop_start = dk.pos;
+    dk.loop_end = Math.min(dk.frames || dk.pos + span, dk.pos + span);
+    sendWs({ type: "deck_cmd", deck: d, action: "loop_set", enable: true, duration_s: dur });
+  }
+  renderDeckControls(d);
 }
 
 // --- Bind Deck UI Events ---
@@ -805,7 +847,6 @@ function bindDeckEvents(d) {
     });
   }
 
-  // Click-to-seek on waveform frame
   document.getElementById(`${d}-waveform-frame`).addEventListener("click", (e) => {
     const dk = state.decks[d];
     if (!dk.loaded || !dk.frames) return;
@@ -833,23 +874,8 @@ function bindDeckEvents(d) {
     sendWs({ type: "deck_cmd", deck: d, action: "loop_toggle" });
   });
 
-  document.querySelectorAll(`.pad-loop[data-deck="${d}"]`).forEach((btn) => {
-    btn.addEventListener("click", () => {
-      const dur = Number(btn.dataset.loopS);
-      const dk = state.decks[d];
-      const curSpanS = dk.loop_en && dk.loop_end > dk.loop_start ? (dk.loop_end - dk.loop_start) / SAMPLE_RATE : 0;
-      if (dk.loop_en && Math.abs(curSpanS - dur) < 0.08) {
-        dk.loop_en = false;
-        sendWs({ type: "deck_cmd", deck: d, action: "loop_toggle" });
-      } else {
-        const span = Math.round(dur * SAMPLE_RATE);
-        dk.loop_en = true;
-        dk.loop_start = dk.pos;
-        dk.loop_end = Math.min(dk.frames || dk.pos + span, dk.pos + span);
-        sendWs({ type: "deck_cmd", deck: d, action: "loop_set", enable: true, duration_s: dur });
-      }
-      renderDeckControls(d);
-    });
+  document.querySelectorAll(`.pad-loop[data-deck="${d}"], .loop-hdr-tab[data-deck="${d}"]`).forEach((btn) => {
+    btn.addEventListener("click", () => triggerLoopDuration(d, Number(btn.dataset.loopS)));
   });
 
   document.getElementById(`${d}-pitch-reset`).addEventListener("click", () => {
@@ -915,34 +941,23 @@ function bindGlobalControls() {
     renderTopBar();
   });
 
-  document.getElementById("btn-load-a").addEventListener("click", () => {
+  const openLoadA = () => {
     setOledTab("library");
     document.getElementById("a-file-input").click();
-  });
-
-  document.getElementById("btn-load-b").addEventListener("click", () => {
+  };
+  const openLoadB = () => {
     setOledTab("library");
     document.getElementById("b-file-input").click();
-  });
+  };
 
-  document.getElementById("btn-load-presets").addEventListener("click", async (e) => {
-    const btn = e.currentTarget;
-    btn.disabled = true;
-    btn.textContent = "Uploading Stems...";
-    try {
-      const prefilter = document.getElementById("prefilter-20k").checked;
-      const r = await fetch(`/api/presets/load?prefilter_20k=${prefilter ? "true" : "false"}`, { method: "POST" });
-      if (r.ok) {
-        const st = await (await fetch("/api/state")).json();
-        Object.assign(state, st);
-        renderDeckControls("a");
-        renderDeckControls("b");
-      }
-    } finally {
-      btn.disabled = false;
-      btn.textContent = "Load Demo Stems (1-Click)";
-    }
-  });
+  document.getElementById("btn-load-a").addEventListener("click", openLoadA);
+  document.getElementById("btn-load-b").addEventListener("click", openLoadB);
+  document.getElementById("btn-lib-load-a").addEventListener("click", openLoadA);
+  document.getElementById("btn-lib-load-b").addEventListener("click", openLoadB);
+
+  document.getElementById("btn-load-presets").addEventListener("click", loadDemoStemsAction);
+  document.getElementById("btn-preset-row-a").addEventListener("click", loadDemoStemsAction);
+  document.getElementById("btn-preset-row-b").addEventListener("click", loadDemoStemsAction);
 
   document.getElementById("btn-xfade-curve").addEventListener("click", () => {
     state.mixer.xfade_linear = !state.mixer.xfade_linear;
@@ -997,7 +1012,7 @@ function bindGlobalControls() {
   document.getElementById("btn-verify-0lsb").addEventListener("click", async () => {
     const btn = document.getElementById("btn-verify-0lsb");
     btn.disabled = true;
-    btn.textContent = "Verifying...";
+    btn.textContent = "VERIFYING...";
     try {
       const r = await fetch("/api/record/verify", { method: "POST" });
       if (r.ok) {
@@ -1007,7 +1022,7 @@ function bindGlobalControls() {
       }
     } finally {
       btn.disabled = false;
-      btn.textContent = "Verify 0-LSB (C++20)";
+      btn.textContent = "VERIFY 0-LSB";
     }
   });
 
@@ -1016,7 +1031,7 @@ function bindGlobalControls() {
     if (e.target && ["INPUT", "TEXTAREA"].includes(e.target.tagName)) return;
     if (e.code === "KeyQ") {
       sendWs({ type: "deck_cmd", deck: "a", action: "toggle_play" });
-    } else if (e.code === "KeyW") {
+    } else if (e.code === "KeyP" || e.code === "KeyW") {
       sendWs({ type: "deck_cmd", deck: "b", action: "toggle_play" });
     } else if (e.code === "Space") {
       e.preventDefault();
@@ -1050,5 +1065,6 @@ buildHardwareControls();
 bindDeckEvents("a");
 bindDeckEvents("b");
 bindGlobalControls();
+setOledTab("spectrum");
 connectWs();
 requestAnimationFrame(animationLoop);

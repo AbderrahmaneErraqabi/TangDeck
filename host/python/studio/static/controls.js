@@ -1,8 +1,10 @@
 /**
- * Custom Tactile Hardware Controls for TangDeck Studio (Zero native range sliders)
- *  - RotaryKnob: SVG knurled rotary encoder with bipolar / unipolar / filter arcs
- *  - HardwareFader: Vertical & horizontal machined slot faders with center detent
- *  - JogWheel: Brushed-metal anodized platter with 33.3 RPM rotor & scratch/scrub
+ * Machined Hardware Controls for TangDeck Studio (Zero native range sliders)
+ *  - RotaryKnob: Knurled-edge SVG encoder with radial shadow, tick marks, end labels,
+ *    and iridescent cyan->rose->amber bipolar filter arc
+ *  - HardwareFader: Calibrated dual-flank tick track with recessed slot glow & sculpted cap
+ *  - JogWheel: Photorealistic brushed-metal platter (310-326px), 120-tooth knurled rim,
+ *    glowing rim capsule indicator (33.333 RPM), and clean A/B center hub
  */
 
 const SVG_NS = "http://www.w3.org/2000/svg";
@@ -46,11 +48,13 @@ export class RotaryKnob {
     this.max = opts.max ?? 65535;
     this.defaultValue = opts.defaultValue ?? 32768;
     this.step = opts.step ?? 1;
-    this.accent = opts.accent || "#f472b6";
+    this.accent = opts.accent || "#e588a8";
     this.hpfAccent = opts.hpfAccent || "#f59e0b";
     this.mode = opts.mode || "bipolar"; // "bipolar" | "unipolar" | "filter"
-    this.size = opts.size || 44;
+    this.size = opts.size || (this.mode === "filter" ? 46 : this.mode === "unipolar" ? 42 : 44);
     this.label = opts.label || "";
+    this.endLabelLeft = opts.endLabelLeft || "";
+    this.endLabelRight = opts.endLabelRight || "";
     this.formatValue = opts.formatValue || ((v) => String(Math.round(v)));
     this.onChange = opts.onChange || (() => {});
 
@@ -81,33 +85,74 @@ export class RotaryKnob {
     svg.classList.add("knob-svg");
 
     const defs = document.createElementNS(SVG_NS, "defs");
-    const grad = document.createElementNS(SVG_NS, "radialGradient");
-    grad.setAttribute("id", `knob-cap-${this._uid}`);
-    grad.setAttribute("cx", "38%");
-    grad.setAttribute("cy", "32%");
-    grad.setAttribute("r", "68%");
 
-    const s1 = document.createElementNS(SVG_NS, "stop");
-    s1.setAttribute("offset", "0%");
-    s1.setAttribute("stop-color", "#363b45");
-    const s2 = document.createElementNS(SVG_NS, "stop");
-    s2.setAttribute("offset", "72%");
-    s2.setAttribute("stop-color", "#1d2026");
-    const s3 = document.createElementNS(SVG_NS, "stop");
-    s3.setAttribute("offset", "100%");
-    s3.setAttribute("stop-color", "#121418");
-    grad.append(s1, s2, s3);
-    defs.appendChild(grad);
+    // Machined brushed cap gradient
+    const capGrad = document.createElementNS(SVG_NS, "radialGradient");
+    capGrad.setAttribute("id", `knob-cap-${this._uid}`);
+    capGrad.setAttribute("cx", "38%");
+    capGrad.setAttribute("cy", "30%");
+    capGrad.setAttribute("r", "70%");
+    const c1 = document.createElementNS(SVG_NS, "stop");
+    c1.setAttribute("offset", "0%");
+    c1.setAttribute("stop-color", "#363a42");
+    const c2 = document.createElementNS(SVG_NS, "stop");
+    c2.setAttribute("offset", "65%");
+    c2.setAttribute("stop-color", "#1d1f24");
+    const c3 = document.createElementNS(SVG_NS, "stop");
+    c3.setAttribute("offset", "100%");
+    c3.setAttribute("stop-color", "#111216");
+    capGrad.append(c1, c2, c3);
+    defs.appendChild(capGrad);
+
+    // Soft cast drop shadow filter
+    const shadowFilter = document.createElementNS(SVG_NS, "filter");
+    shadowFilter.setAttribute("id", `knob-sh-${this._uid}`);
+    shadowFilter.setAttribute("x", "-25%");
+    shadowFilter.setAttribute("y", "-25%");
+    shadowFilter.setAttribute("width", "150%");
+    shadowFilter.setAttribute("height", "150%");
+    const drop = document.createElementNS(SVG_NS, "feDropShadow");
+    drop.setAttribute("dx", "0");
+    drop.setAttribute("dy", "2.2");
+    drop.setAttribute("stdDeviation", "2.0");
+    drop.setAttribute("flood-color", "#000000");
+    drop.setAttribute("flood-opacity", "0.75");
+    shadowFilter.appendChild(drop);
+    defs.appendChild(shadowFilter);
+
+    // Iridescent cyan -> rose -> amber gradient for Filter bipolar arc
+    const fltGradId = `flt-grad-${this._uid}`;
+    if (this.mode === "filter") {
+      const fltGrad = document.createElementNS(SVG_NS, "linearGradient");
+      fltGrad.setAttribute("id", fltGradId);
+      fltGrad.setAttribute("x1", "0%");
+      fltGrad.setAttribute("y1", "50%");
+      fltGrad.setAttribute("x2", "100%");
+      fltGrad.setAttribute("y2", "50%");
+      const fg1 = document.createElementNS(SVG_NS, "stop");
+      fg1.setAttribute("offset", "0%");
+      fg1.setAttribute("stop-color", "#38bdf8");
+      const fg2 = document.createElementNS(SVG_NS, "stop");
+      fg2.setAttribute("offset", "50%");
+      fg2.setAttribute("stop-color", "#e588a8");
+      const fg3 = document.createElementNS(SVG_NS, "stop");
+      fg3.setAttribute("offset", "100%");
+      fg3.setAttribute("stop-color", "#f59e0b");
+      fltGrad.append(fg1, fg2, fg3);
+      defs.appendChild(fltGrad);
+    }
+    this._fltGradId = fltGradId;
+
     svg.appendChild(defs);
 
-    // 21 outer tick marks (-135 to +135 deg)
+    // 21 outer radial tick marks (-135 to +135 deg)
     const ticksGroup = document.createElementNS(SVG_NS, "g");
     for (let i = 0; i <= 20; i++) {
       const deg = -135 + (i / 20) * 270;
       const isCenter = i === 10;
       const isMajor = i % 5 === 0;
-      const rIn = isCenter ? 24.5 : isMajor ? 25.2 : 26.2;
-      const rOut = 29.2;
+      const rIn = isCenter ? 25.0 : isMajor ? 25.6 : 26.5;
+      const rOut = 29.6;
       const p0 = polarToXY(32, 32, rIn, deg);
       const p1 = polarToXY(32, 32, rOut, deg);
       const line = document.createElementNS(SVG_NS, "line");
@@ -117,67 +162,75 @@ export class RotaryKnob {
       line.setAttribute("y2", p1.y.toFixed(2));
       line.setAttribute(
         "stroke",
-        isCenter ? "rgba(241, 245, 249, 0.55)" : isMajor ? "rgba(148, 163, 184, 0.36)" : "rgba(148, 163, 184, 0.18)"
+        isCenter ? "rgba(241, 245, 249, 0.58)" : isMajor ? "rgba(148, 163, 184, 0.34)" : "rgba(148, 163, 184, 0.16)"
       );
-      line.setAttribute("stroke-width", isCenter ? "1.6" : "1.1");
+      line.setAttribute("stroke-width", isCenter ? "1.5" : "1.0");
       line.setAttribute("stroke-linecap", "round");
       ticksGroup.appendChild(line);
     }
     svg.appendChild(ticksGroup);
 
-    // Background arc track
+    // Recessed arc groove
     const bgArc = document.createElementNS(SVG_NS, "path");
-    bgArc.setAttribute("d", describeArc(32, 32, 22.5, -135, 135));
+    bgArc.setAttribute("d", describeArc(32, 32, 23.0, -135, 135));
     bgArc.setAttribute("fill", "none");
-    bgArc.setAttribute("stroke", "rgba(255, 255, 255, 0.08)");
-    bgArc.setAttribute("stroke-width", "2.6");
+    bgArc.setAttribute("stroke", "rgba(255, 255, 255, 0.07)");
+    bgArc.setAttribute("stroke-width", "2.4");
     bgArc.setAttribute("stroke-linecap", "round");
     svg.appendChild(bgArc);
 
-    // Dynamic value arc
+    // Dynamic active arc
     this._valArc = document.createElementNS(SVG_NS, "path");
     this._valArc.setAttribute("fill", "none");
-    this._valArc.setAttribute("stroke-width", "2.8");
+    this._valArc.setAttribute("stroke-width", "2.6");
     this._valArc.setAttribute("stroke-linecap", "round");
     svg.appendChild(this._valArc);
 
-    // Shadow ring under cap
-    const shadowCircle = document.createElementNS(SVG_NS, "circle");
-    shadowCircle.setAttribute("cx", "32");
-    shadowCircle.setAttribute("cy", "33.5");
-    shadowCircle.setAttribute("r", "17.5");
-    shadowCircle.setAttribute("fill", "rgba(0, 0, 0, 0.6)");
-    svg.appendChild(shadowCircle);
+    // Rotating knurled cap group with cast shadow
+    const capGroup = document.createElementNS(SVG_NS, "g");
+    capGroup.setAttribute("filter", `url(#knob-sh-${this._uid})`);
 
-    // Machined cap
+    // Subtle 24-tooth knurled outer grip ring
+    const knurlRing = document.createElementNS(SVG_NS, "circle");
+    knurlRing.setAttribute("cx", "32");
+    knurlRing.setAttribute("cy", "32");
+    knurlRing.setAttribute("r", "18.2");
+    knurlRing.setAttribute("fill", "#15171c");
+    knurlRing.setAttribute("stroke", "#393e48");
+    knurlRing.setAttribute("stroke-width", "1.8");
+    knurlRing.setAttribute("stroke-dasharray", "1.6 3.16");
+    capGroup.appendChild(knurlRing);
+
+    // Inner machined skirt & cap
     const cap = document.createElementNS(SVG_NS, "circle");
     cap.setAttribute("cx", "32");
     cap.setAttribute("cy", "32");
-    cap.setAttribute("r", "17");
+    cap.setAttribute("r", "16.8");
     cap.setAttribute("fill", `url(#knob-cap-${this._uid})`);
-    cap.setAttribute("stroke", "#434956");
-    cap.setAttribute("stroke-width", "1.1");
-    svg.appendChild(cap);
+    cap.setAttribute("stroke", "#404551");
+    cap.setAttribute("stroke-width", "0.9");
+    capGroup.appendChild(cap);
 
-    // Subtle inner bevel ring
     const bevel = document.createElementNS(SVG_NS, "circle");
     bevel.setAttribute("cx", "32");
     bevel.setAttribute("cy", "32");
-    bevel.setAttribute("r", "14.5");
+    bevel.setAttribute("r", "14.2");
     bevel.setAttribute("fill", "none");
     bevel.setAttribute("stroke", "rgba(255, 255, 255, 0.06)");
-    bevel.setAttribute("stroke-width", "0.8");
-    svg.appendChild(bevel);
+    bevel.setAttribute("stroke-width", "0.75");
+    capGroup.appendChild(bevel);
 
-    // Pointer group rotated to exact angle
+    svg.appendChild(capGroup);
+
+    // Crisp matte-white radial pointer notch
     this._pointerGroup = document.createElementNS(SVG_NS, "g");
     const ptr = document.createElementNS(SVG_NS, "line");
     ptr.setAttribute("x1", "32");
-    ptr.setAttribute("y1", "32");
+    ptr.setAttribute("y1", "26");
     ptr.setAttribute("x2", "32");
-    ptr.setAttribute("y2", "17.5");
+    ptr.setAttribute("y2", "16.4");
     ptr.setAttribute("stroke", "#f1f5f9");
-    ptr.setAttribute("stroke-width", "2.3");
+    ptr.setAttribute("stroke-width", "2.2");
     ptr.setAttribute("stroke-linecap", "round");
     this._pointerGroup.appendChild(ptr);
     svg.appendChild(this._pointerGroup);
@@ -185,9 +238,28 @@ export class RotaryKnob {
     this._svg = svg;
     this.container.appendChild(svg);
 
-    this._readout = document.createElement("div");
+    const footer = document.createElement("div");
+    footer.className = "knob-footer";
+
+    if (this.endLabelLeft || this.endLabelRight) {
+      const lEl = document.createElement("span");
+      lEl.className = "knob-end";
+      lEl.textContent = this.endLabelLeft;
+      footer.appendChild(lEl);
+    }
+
+    this._readout = document.createElement("span");
     this._readout.className = "knob-readout mono";
-    this.container.appendChild(this._readout);
+    footer.appendChild(this._readout);
+
+    if (this.endLabelLeft || this.endLabelRight) {
+      const rEl = document.createElement("span");
+      rEl.className = "knob-end";
+      rEl.textContent = this.endLabelRight;
+      footer.appendChild(rEl);
+    }
+
+    this.container.appendChild(footer);
   }
 
   _valueToDeg(val) {
@@ -224,7 +296,7 @@ export class RotaryKnob {
       try {
         this._svg.releasePointerCapture(e.pointerId);
       } catch (_err) {
-        // Ignore if not captured
+        // Ignore
       }
       this.onChange(this.value, true);
     };
@@ -276,24 +348,23 @@ export class RotaryKnob {
     this._pointerGroup.setAttribute("transform", `rotate(${deg.toFixed(2)} 32 32)`);
 
     let arcPath = "";
-    let arcColor = this.accent;
+    let arcStroke = this.accent;
     if (this.mode === "unipolar") {
-      arcPath = describeArc(32, 32, 22.5, -135, deg);
+      arcPath = describeArc(32, 32, 23.0, -135, deg);
     } else if (this.mode === "filter") {
+      arcStroke = `url(#${this._fltGradId})`;
       if (this.value <= 30) {
-        arcColor = this.accent;
-        arcPath = describeArc(32, 32, 22.5, deg, 0);
+        arcPath = describeArc(32, 32, 23.0, deg, 0);
       } else if (this.value >= 33) {
-        arcColor = this.hpfAccent;
-        arcPath = describeArc(32, 32, 22.5, 0, deg);
+        arcPath = describeArc(32, 32, 23.0, 0, deg);
       }
     } else {
-      arcPath = describeArc(32, 32, 22.5, 0, deg);
+      arcPath = describeArc(32, 32, 23.0, 0, deg);
     }
 
     if (arcPath) {
       this._valArc.setAttribute("d", arcPath);
-      this._valArc.setAttribute("stroke", arcColor);
+      this._valArc.setAttribute("stroke", arcStroke);
       this._valArc.style.display = "";
     } else {
       this._valArc.style.display = "none";
@@ -321,12 +392,12 @@ export class RotaryKnob {
 export class HardwareFader {
   constructor(opts) {
     this.container = opts.container;
-    this.orientation = opts.orientation || "vertical"; // "vertical" | "horizontal"
+    this.orientation = opts.orientation || "vertical";
     this.min = opts.min ?? 0;
     this.max = opts.max ?? 65535;
     this.defaultValue = opts.defaultValue ?? 32768;
     this.step = opts.step ?? 1;
-    this.accent = opts.accent || "#f472b6";
+    this.accent = opts.accent || "#e588a8";
     this.centerDetent = opts.centerDetent !== undefined ? Boolean(opts.centerDetent) : true;
     this.ticks = opts.ticks ?? 9;
     this.showScale = Boolean(opts.showScale);
@@ -350,17 +421,23 @@ export class HardwareFader {
     const root = document.createElement("div");
     root.className = `hw-fader ${isVert ? "hw-fader-vert" : "hw-fader-horiz"}`;
 
-    const ticksEl = document.createElement("div");
-    ticksEl.className = "hw-fader-ticks";
-    const count = Math.max(3, this.ticks);
-    for (let i = 0; i < count; i++) {
-      const t = document.createElement("span");
-      const frac = i / (count - 1);
-      const isCenter = this.centerDetent && Math.abs(frac - 0.5) < 0.001;
-      t.className = "hw-fader-tick" + (isCenter ? " center" : "");
-      ticksEl.appendChild(t);
-    }
-    root.appendChild(ticksEl);
+    const buildTickBank = (sideClass) => {
+      const bank = document.createElement("div");
+      bank.className = `hw-fader-ticks ${sideClass}`;
+      const count = Math.max(3, this.ticks);
+      for (let i = 0; i < count; i++) {
+        const t = document.createElement("span");
+        const frac = i / (count - 1);
+        const isCenter = this.centerDetent && Math.abs(frac - 0.5) < 0.001;
+        const isEnd = i === 0 || i === count - 1;
+        t.className = "hw-fader-tick" + (isCenter ? " center" : isEnd ? " major" : "");
+        bank.appendChild(t);
+      }
+      return bank;
+    };
+
+    root.appendChild(buildTickBank("ticks-a"));
+    root.appendChild(buildTickBank("ticks-b"));
 
     if (this.showScale && isVert) {
       const scaleEl = document.createElement("div");
@@ -374,7 +451,7 @@ export class HardwareFader {
 
     const fill = document.createElement("div");
     fill.className = "hw-fader-fill";
-    fill.style.background = this.accent;
+    fill.style.setProperty("--fader-accent", this.accent);
     track.appendChild(fill);
 
     const cap = document.createElement("div");
@@ -398,8 +475,7 @@ export class HardwareFader {
     if (this.orientation === "vertical") {
       const pad = 11;
       const span = Math.max(1, rect.height - pad * 2);
-      const rel = clamp((rect.bottom - pad - e.clientY) / span, 0, 1);
-      return rel;
+      return clamp((rect.bottom - pad - e.clientY) / span, 0, 1);
     }
     const pad = 12;
     const span = Math.max(1, rect.width - pad * 2);
@@ -444,7 +520,6 @@ export class HardwareFader {
       this.isDragging = true;
       this._root.classList.add("dragging");
 
-      // Clicking the track jumps directly; grabbing the cap drags from current value
       if (!this._cap.contains(e.target) && !e.shiftKey) {
         const norm = this._normFromEvent(e);
         const jumped = quantize(this.min + norm * (this.max - this.min), this.step, this.min, this.max);
@@ -497,7 +572,7 @@ export class HardwareFader {
     const pct = clamp(norm, 0, 1) * 100;
 
     if (this.orientation === "vertical") {
-      this._cap.style.bottom = `calc(${pct.toFixed(2)}% - 11px)`;
+      this._cap.style.bottom = `calc(${pct.toFixed(2)}% - 10px)`;
       if (this.centerDetent) {
         const lo = Math.min(50, pct);
         const hi = Math.max(50, pct);
@@ -508,7 +583,7 @@ export class HardwareFader {
         this._fill.style.height = `${pct.toFixed(2)}%`;
       }
     } else {
-      this._cap.style.left = `calc(${pct.toFixed(2)}% - 12px)`;
+      this._cap.style.left = `calc(${pct.toFixed(2)}% - 10px)`;
       if (this.centerDetent) {
         const lo = Math.min(50, pct);
         const hi = Math.max(50, pct);
@@ -535,11 +610,13 @@ export class HardwareFader {
   }
 }
 
+let jogUid = 0;
+
 export class JogWheel {
   constructor(opts) {
     this.container = opts.container;
     this.deckLabel = opts.deckLabel || "A";
-    this.accent = opts.accent || "#f472b6";
+    this.accent = opts.accent || "#e588a8";
     this.onScrub = opts.onScrub || (() => {});
     this.onScrubEnd = opts.onScrubEnd || (() => {});
 
@@ -549,6 +626,7 @@ export class JogWheel {
     this.loopEn = false;
     this.loaded = false;
     this.isDragging = false;
+    this._uid = ++jogUid;
 
     this._buildDom();
     this._bindEvents();
@@ -562,98 +640,125 @@ export class JogWheel {
     wheel.style.setProperty("--jog-accent", this.accent);
 
     const svg = document.createElementNS(SVG_NS, "svg");
-    svg.setAttribute("viewBox", "0 0 220 220");
+    svg.setAttribute("viewBox", "0 0 320 320");
     svg.classList.add("jog-svg");
 
-    // 72 knurled edge notches
+    const defs = document.createElementNS(SVG_NS, "defs");
+    const glow = document.createElementNS(SVG_NS, "filter");
+    glow.setAttribute("id", `jog-cap-glow-${this._uid}`);
+    glow.setAttribute("x", "-80%");
+    glow.setAttribute("y", "-40%");
+    glow.setAttribute("width", "260%");
+    glow.setAttribute("height", "180%");
+    const ds = document.createElementNS(SVG_NS, "feDropShadow");
+    ds.setAttribute("dx", "0");
+    ds.setAttribute("dy", "0");
+    ds.setAttribute("stdDeviation", "2.6");
+    ds.setAttribute("flood-color", this.accent);
+    ds.setAttribute("flood-opacity", "0.85");
+    glow.appendChild(ds);
+    defs.appendChild(glow);
+    svg.appendChild(defs);
+
+    // 120 dense machined gear-tooth knurl grooves on outer rim
     const knurl = document.createElementNS(SVG_NS, "g");
-    for (let i = 0; i < 72; i++) {
-      const deg = i * 5;
-      const p0 = polarToXY(110, 110, 102, deg);
-      const p1 = polarToXY(110, 110, 108, deg);
+    for (let i = 0; i < 120; i++) {
+      const deg = i * 3;
+      const rad = (deg * Math.PI) / 180;
+      const studioLight = 0.08 + 0.14 * Math.max(0, Math.cos(rad));
+      const isMajor = i % 10 === 0;
+      const p0 = polarToXY(160, 160, isMajor ? 148.5 : 150.0, deg);
+      const p1 = polarToXY(160, 160, 157.5, deg);
       const line = document.createElementNS(SVG_NS, "line");
       line.setAttribute("x1", p0.x.toFixed(2));
       line.setAttribute("y1", p0.y.toFixed(2));
       line.setAttribute("x2", p1.x.toFixed(2));
       line.setAttribute("y2", p1.y.toFixed(2));
-      line.setAttribute("stroke", i % 6 === 0 ? "rgba(255,255,255,0.22)" : "rgba(255,255,255,0.09)");
-      line.setAttribute("stroke-width", i % 6 === 0 ? "1.6" : "1.1");
+      line.setAttribute("stroke", `rgba(255, 255, 255, ${(isMajor ? studioLight + 0.07 : studioLight).toFixed(3)})`);
+      line.setAttribute("stroke-width", isMajor ? "1.35" : "0.95");
       knurl.appendChild(line);
     }
     svg.appendChild(knurl);
 
-    // Hairline accent rim
+    // Micro-bevel hairline deck accent ring
     const rim = document.createElementNS(SVG_NS, "circle");
-    rim.setAttribute("cx", "110");
-    rim.setAttribute("cy", "110");
-    rim.setAttribute("r", "97.5");
+    rim.setAttribute("cx", "160");
+    rim.setAttribute("cy", "160");
+    rim.setAttribute("r", "143.5");
     rim.setAttribute("fill", "none");
     rim.setAttribute("stroke", this.accent);
-    rim.setAttribute("stroke-opacity", "0.42");
-    rim.setAttribute("stroke-width", "1.4");
+    rim.setAttribute("stroke-opacity", "0.38");
+    rim.setAttribute("stroke-width", "1.1");
     this._rim = rim;
     svg.appendChild(rim);
 
-    // Concentric machined platter grooves
-    for (const r of [88, 76, 64, 52]) {
+    // Subtle dark recessed bevel shadow ring
+    const innerBevel = document.createElementNS(SVG_NS, "circle");
+    innerBevel.setAttribute("cx", "160");
+    innerBevel.setAttribute("cy", "160");
+    innerBevel.setAttribute("r", "141.5");
+    innerBevel.setAttribute("fill", "none");
+    innerBevel.setAttribute("stroke", "rgba(0, 0, 0, 0.7)");
+    innerBevel.setAttribute("stroke-width", "1.4");
+    svg.appendChild(innerBevel);
+
+    // Fine concentric machined lathe grooves on platter surface
+    for (const r of [132, 118, 104, 90, 76, 62]) {
       const gRing = document.createElementNS(SVG_NS, "circle");
-      gRing.setAttribute("cx", "110");
-      gRing.setAttribute("cy", "110");
+      gRing.setAttribute("cx", "160");
+      gRing.setAttribute("cy", "160");
       gRing.setAttribute("r", String(r));
       gRing.setAttribute("fill", "none");
-      gRing.setAttribute("stroke", "rgba(255,255,255,0.045)");
-      gRing.setAttribute("stroke-width", "0.9");
+      gRing.setAttribute("stroke", "rgba(255, 255, 255, 0.036)");
+      gRing.setAttribute("stroke-width", "0.85");
       svg.appendChild(gRing);
     }
 
-    // Rotating platter needle + rim marker
+    // Inner knurled border around recessed center hub
+    const hubKnurl = document.createElementNS(SVG_NS, "circle");
+    hubKnurl.setAttribute("cx", "160");
+    hubKnurl.setAttribute("cy", "160");
+    hubKnurl.setAttribute("r", "50.5");
+    hubKnurl.setAttribute("fill", "none");
+    hubKnurl.setAttribute("stroke", "rgba(255, 255, 255, 0.14)");
+    hubKnurl.setAttribute("stroke-width", "2.4");
+    hubKnurl.setAttribute("stroke-dasharray", "1.4 3.0");
+    svg.appendChild(hubKnurl);
+
+    // Rotating rim capsule marker (replaces clock-hand needle)
     const rotor = document.createElementNS(SVG_NS, "g");
     rotor.classList.add("jog-rotor");
 
-    const needle = document.createElementNS(SVG_NS, "line");
-    needle.setAttribute("x1", "110");
-    needle.setAttribute("y1", "68");
-    needle.setAttribute("x2", "110");
-    needle.setAttribute("y2", "20");
-    needle.setAttribute("stroke", "#f1f5f9");
-    needle.setAttribute("stroke-width", "2.4");
-    needle.setAttribute("stroke-linecap", "round");
-    rotor.appendChild(needle);
+    const capsule = document.createElementNS(SVG_NS, "rect");
+    capsule.setAttribute("x", "158.4");
+    capsule.setAttribute("y", "21");
+    capsule.setAttribute("width", "3.2");
+    capsule.setAttribute("height", "18");
+    capsule.setAttribute("rx", "1.6");
+    capsule.setAttribute("fill", "#f1f5f9");
+    capsule.setAttribute("filter", `url(#jog-cap-glow-${this._uid})`);
+    rotor.appendChild(capsule);
 
-    const tipDot = document.createElementNS(SVG_NS, "circle");
-    tipDot.setAttribute("cx", "110");
-    tipDot.setAttribute("cy", "18");
-    tipDot.setAttribute("r", "3.6");
-    tipDot.setAttribute("fill", this.accent);
-    rotor.appendChild(tipDot);
-
-    const oppMark = document.createElementNS(SVG_NS, "line");
-    oppMark.setAttribute("x1", "110");
-    oppMark.setAttribute("y1", "152");
-    oppMark.setAttribute("x2", "110");
-    oppMark.setAttribute("y2", "188");
-    oppMark.setAttribute("stroke", "rgba(255,255,255,0.18)");
-    oppMark.setAttribute("stroke-width", "1.5");
-    oppMark.setAttribute("stroke-linecap", "round");
-    rotor.appendChild(oppMark);
+    const accentCore = document.createElementNS(SVG_NS, "rect");
+    accentCore.setAttribute("x", "159.1");
+    accentCore.setAttribute("y", "23");
+    accentCore.setAttribute("width", "1.8");
+    accentCore.setAttribute("height", "7");
+    accentCore.setAttribute("rx", "0.9");
+    accentCore.setAttribute("fill", this.accent);
+    rotor.appendChild(accentCore);
 
     this._rotor = rotor;
     svg.appendChild(rotor);
     wheel.appendChild(svg);
 
-    // Center recessed OLED hub
+    // Deep recessed inner center hub displaying ONLY clean A or B
     const hub = document.createElement("div");
     hub.className = "jog-hub";
-    hub.innerHTML = `
-      <div class="jog-hub-deck">${this.deckLabel}</div>
-      <div class="jog-hub-state mono">IDLE</div>
-      <div class="jog-hub-time mono">00:00.0</div>
-    `;
+    hub.innerHTML = `<span class="jog-hub-deck">${this.deckLabel}</span>`;
     wheel.appendChild(hub);
 
     this._wheel = wheel;
-    this._hubState = hub.querySelector(".jog-hub-state");
-    this._hubTime = hub.querySelector(".jog-hub-time");
     this.container.appendChild(wheel);
   }
 
@@ -716,24 +821,9 @@ export class JogWheel {
 
   _render() {
     const angleDeg = (((this.pos / SAMPLE_RATE) * (33.3333 / 60) * 360) % 360 + 360) % 360;
-    this._rotor.setAttribute("transform", `rotate(${angleDeg.toFixed(2)} 110 110)`);
+    this._rotor.setAttribute("transform", `rotate(${angleDeg.toFixed(2)} 160 160)`);
     this._wheel.classList.toggle("playing", Boolean(this.playing));
-    this._rim.setAttribute("stroke-opacity", this.playing ? "0.92" : this.loaded ? "0.45" : "0.22");
-
-    if (!this.loaded) {
-      this._hubState.textContent = "EMPTY";
-    } else if (this.isDragging) {
-      this._hubState.textContent = "SCRUB";
-    } else if (this.loopEn) {
-      this._hubState.textContent = this.playing ? "LOOP" : "HOLD";
-    } else {
-      this._hubState.textContent = this.playing ? "PLAY" : "CUE";
-    }
-
-    const s = Math.max(0, this.pos / SAMPLE_RATE);
-    const m = Math.floor(s / 60);
-    const r = (s - m * 60).toFixed(1).padStart(4, "0");
-    this._hubTime.textContent = `${String(m).padStart(2, "0")}:${r}`;
+    this._rim.setAttribute("stroke-opacity", this.playing ? "0.78" : this.loaded ? "0.38" : "0.20");
   }
 
   update({ pos, frames, playing, loopEn, loaded }) {
