@@ -31,6 +31,15 @@ from studio.fpga_bridge import (  # noqa: E402
 
 STATIC_DIR = Path(__file__).resolve().parent / "static"
 
+
+class NoCacheStaticFiles(StaticFiles):
+    """Serve static frontend assets with Cache-Control: no-store to prevent stale JS/CSS."""
+
+    async def get_response(self, path: str, scope: Any) -> Response:
+        resp = await super().get_response(path, scope)
+        resp.headers["Cache-Control"] = "no-store"
+        return resp
+
 FAVICON_SVG = """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
   <rect width="32" height="32" rx="7" fill="#111316" stroke="#2c313c" stroke-width="1.5"/>
   <path d="M6 16a10 10 0 0 1 10-10" fill="none" stroke="#f472b6" stroke-width="2.2" stroke-linecap="round"/>
@@ -122,11 +131,11 @@ def create_app(port: str = "COM9", baud: int = 3_000_000, mock: bool = False) ->
     app.state.manager = manager
 
     STATIC_DIR.mkdir(parents=True, exist_ok=True)
-    app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
+    app.mount("/static", NoCacheStaticFiles(directory=str(STATIC_DIR)), name="static")
 
     @app.get("/")
     async def index() -> FileResponse:
-        return FileResponse(str(STATIC_DIR / "index.html"))
+        return FileResponse(str(STATIC_DIR / "index.html"), headers={"Cache-Control": "no-store"})
 
     @app.get("/favicon.ico")
     async def favicon() -> Response:

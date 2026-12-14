@@ -2,13 +2,13 @@
  * TangDeck Studio — Live Web View DJ Frontend (Vanilla ES6)
  * Connects via WebSocket (/ws) + REST (/api/*) to FastAPI / COM9 FPGA bridge.
  */
-import { HardwareFader, JogWheel, RotaryKnob } from "/static/controls.js";
+import { HardwareFader, JogWheel, RotaryKnob } from "/static/controls.js?v=431";
 import {
   SpectrumRenderer,
   drawGainReductionMeter,
   drawSegmentedVu,
   drawWaveform,
-} from "/static/canvas_views.js";
+} from "/static/canvas_views.js?v=431";
 
 const SAMPLE_RATE = 48000;
 const DECK_ACCENT = { a: "#e8a0bc", b: "#94b8ec" };

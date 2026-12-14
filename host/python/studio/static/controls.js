@@ -667,11 +667,11 @@ export class JogWheel {
 
     // Sculpted bezel gradient
     const bezelGrad = document.createElementNS(SVG_NS, "linearGradient");
-    bevelGrad.setAttribute("id", `jog-bezel-${this._uid}`);
-    bevelGrad.setAttribute("x1", "18%");
-    bevelGrad.setAttribute("y1", "10%");
-    bevelGrad.setAttribute("x2", "82%");
-    bevelGrad.setAttribute("y2", "90%");
+    bezelGrad.setAttribute("id", `jog-bezel-${this._uid}`);
+    bezelGrad.setAttribute("x1", "18%");
+    bezelGrad.setAttribute("y1", "10%");
+    bezelGrad.setAttribute("x2", "82%");
+    bezelGrad.setAttribute("y2", "90%");
     const bg1 = document.createElementNS(SVG_NS, "stop");
     bg1.setAttribute("offset", "0%");
     bg1.setAttribute("stop-color", "#2d3038");
