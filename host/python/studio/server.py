@@ -15,7 +15,7 @@ from typing import Any, Dict, Optional, Set
 import uvicorn
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile, WebSocket, WebSocketDisconnect
 from fastapi.concurrency import run_in_threadpool
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 
 HOST_PY = Path(__file__).resolve().parents[1]
@@ -30,6 +30,13 @@ from studio.fpga_bridge import (  # noqa: E402
 )
 
 STATIC_DIR = Path(__file__).resolve().parent / "static"
+
+FAVICON_SVG = """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+  <rect width="32" height="32" rx="7" fill="#111316" stroke="#2c313c" stroke-width="1.5"/>
+  <path d="M6 16a10 10 0 0 1 10-10" fill="none" stroke="#f472b6" stroke-width="2.2" stroke-linecap="round"/>
+  <path d="M26 16a10 10 0 0 1-10 10" fill="none" stroke="#60a5fa" stroke-width="2.2" stroke-linecap="round"/>
+  <text x="16" y="20" text-anchor="middle" font-family="system-ui,sans-serif" font-size="11" font-weight="800" fill="#e6edf3">TD</text>
+</svg>"""
 
 
 class ConnectionManager:
@@ -120,6 +127,14 @@ def create_app(port: str = "COM9", baud: int = 3_000_000, mock: bool = False) ->
     @app.get("/")
     async def index() -> FileResponse:
         return FileResponse(str(STATIC_DIR / "index.html"))
+
+    @app.get("/favicon.ico")
+    async def favicon() -> Response:
+        return Response(
+            content=FAVICON_SVG,
+            media_type="image/svg+xml",
+            headers={"Cache-Control": "public, max-age=86400"},
+        )
 
     @app.get("/api/state")
     async def get_state() -> JSONResponse:

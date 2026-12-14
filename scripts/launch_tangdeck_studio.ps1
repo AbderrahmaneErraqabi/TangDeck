@@ -32,9 +32,9 @@ $Url = "http://127.0.0.1:$HttpPort"
 Write-Host ""
 Write-Host "=================================================================="
 if ($Mock) {
-    Write-Host "  TANGDECK STUDIO — MOCK MODE (NO HARDWARE)"
+    Write-Host "  TANGDECK STUDIO - MOCK MODE (NO HARDWARE)"
 } else {
-    Write-Host "  TANGDECK STUDIO — LIVE SILICON ($Port @ 3,000,000 baud)"
+    Write-Host "  TANGDECK STUDIO - LIVE SILICON ($Port @ 3,000,000 baud)"
 }
 Write-Host "  Web UI URL: $Url"
 Write-Host "=================================================================="
