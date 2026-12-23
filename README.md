@@ -18,7 +18,7 @@ TangDeck is a dual-deck digital DJ console implemented on a single Sipeed Tang N
 </p>
 
 <p align="center">
-  <strong><a href="https://drive.google.com/file/d/14LMm_8F2uDNH51M7WsPcP0tNUf6b4cWG/view?usp=sharing">▶ Watch Hardware Demo (Google Drive)</a></strong><br />
+  <strong><a href="https://drive.google.com/file/d/14LMm_8F2uDNH51M7WsPcP0tNUf6b4cWG/view?usp=sharing"> Watch Hardware Demo (Google Drive)</a></strong><br />
   <em>Sipeed Tang Nano 20K + PCM5102MK 2.0 DAC + Lenovo A200 speakers — live Feel So Close → Summer transition.</em>
 </p>
 
