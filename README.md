@@ -38,6 +38,7 @@ All digital subsystems—SDRAM playback, fixed-point DSP, FFT, VU metering, I2S 
 | Verification | C++20 golden reference model (`tangdeck_ref`), Verilator 5.054 co-simulation (0 lint warnings), COM9 hardware-in-the-loop tests, 128-bit hardware event logger, deterministic session replay |
 
 ---
+[https://github.com/AbderrahmaneErraqabi/TangDeck/releases/tag/v1.0-demo](https://github.com/AbderrahmaneErraqabi/TangDeck/releases/tag/v1.0-demo)
 
 ## System Architecture
 
