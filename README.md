@@ -12,18 +12,15 @@ TangDeck is a dual-deck digital DJ console implemented on a single Sipeed Tang N
 </p>
 
 <p align="center">
-  <a href="docs/assets/tangdeck_studio_ui.png">
-    <img src="docs/assets/tangdeck_studio_ui.png" alt="TangDeck Studio running against the Tang Nano 20K over COM9" width="940" />
+  <a href="https://github.com/AbderrahmaneErraqabi/TangDeck/releases/tag/v1.0-demo">
+    <img src="docs/assets/tangdeck_studio_ui.png" alt="Watch TangDeck Hardware Demo — Tang Nano 20K + PCM5102 DAC" width="940" />
   </a>
 </p>
 
 <p align="center">
-  <em>TangDeck Studio captured live over COM9 at 3,000,000 baud showing dual-deck waveforms, 32-band FPGA FFT spectrum, VU metering, and mixer controls.</em>
+  <strong><a href="https://github.com/AbderrahmaneErraqabi/TangDeck/releases/tag/v1.0-demo">▶ Watch / Download Hardware Demo (v1.0-demo)</a></strong><br />
+  <em>Sipeed Tang Nano 20K + PCM5102MK 2.0 DAC + Lenovo A200 speakers — live Feel So Close → Summer transition.</em>
 </p>
-
-All digital subsystems—SDRAM playback, fixed-point DSP, FFT, VU metering, I2S timing/framing, and 16-bit digital mix recording—are implemented and verified on hardware. Physical analog output validation with the `PCM5102MK 2.0` DAC and `Lenovo A200` speakers and the live demonstration video are pending external hardware hookup (see the [Hardware Wiring Guide](docs/guides/DAY1_PCM5102_SPEAKER_BRINGUP.md)).
-
-<!-- FUTURE_DEMO_VIDEO: Insert demonstration video thumbnail and external playback link here once recorded. -->
 
 ---
 
@@ -38,7 +35,6 @@ All digital subsystems—SDRAM playback, fixed-point DSP, FFT, VU metering, I2S 
 | Verification | C++20 golden reference model (`tangdeck_ref`), Verilator 5.054 co-simulation (0 lint warnings), COM9 hardware-in-the-loop tests, 128-bit hardware event logger, deterministic session replay |
 
 ---
-[https://github.com/AbderrahmaneErraqabi/TangDeck/releases/tag/v1.0-demo](https://github.com/AbderrahmaneErraqabi/TangDeck/releases/tag/v1.0-demo)
 
 ## System Architecture
 
@@ -47,56 +43,6 @@ All digital subsystems—SDRAM playback, fixed-point DSP, FFT, VU metering, I2S 
     <img src="docs/assets/tangdeck_architecture.svg" alt="TangDeck System Architecture Overview" width="960" />
   </a>
 </p>
-
-<details>
-<summary>Detailed FPGA Architecture and Data Flow</summary>
-
-```mermaid
-flowchart TB
-    subgraph Host["Host PC"]
-        direction LR
-        UI["TangDeck Studio UI\n(Dual OLEDs, 32-Band FFT, Jog Platters)"]
-        SRV["FastAPI + WebSocket Bridge\n(COM9 @ 3,000,000 baud)"]
-        REF["C++20 Golden Reference\n(tangdeck_ref_cli replay-session)"]
-        UI <-->|"WS 28 Hz + REST"| SRV
-        SRV -->|"0-LSB Replay"| REF
-    end
-
-    subgraph FPGA["Tang Nano 20K FPGA (72.000 MHz clk_sys)"]
-        direction LR
-        UART["uart_rx / tx +\nuart_proto_v3"]
-        EVLOG["hw_event_logger\n(1024 x 128b BSRAM)"]
-        ARB["sdram_arbiter\n(4-Port RR + Urgency)"]
-        SDRAM[("8 MiB SDRAM\nCLKOUTP 135 deg")]
-        DECKS["deck_engine_dual\n(±16% Cubic Hermite)"]
-        DSP["dj_eq_filter_core ->\nmixer_core -> soft_limiter"]
-        REC["mix_recorder\n(20s + CRC-32)"]
-        MON["vu_meter_bank +\nfft256_spectrum"]
-        CDC["async_fifo_gray\n(16 x 48b CDC)"]
-
-        UART --> EVLOG
-        UART <-->|"Port 0 DMA"| ARB
-        ARB <--> SDRAM
-        SDRAM -->|"Ports 1 & 2"| DECKS
-        DECKS --> DSP
-        DSP -->|"Q1.15 RNE"| REC -->|"Port 3"| ARB
-        DSP --> MON --> UART
-        DSP -->|"Q1.23"| CDC
-    end
-
-    subgraph Audio["External 24-bit I2S Audio (12.295 MHz rPLL #2)"]
-        direction LR
-        I2S["i2s_tx_24bit\n(BCK 3.074 MHz / LRCK 48.026 kHz)"]
-        DAC["PCM5102MK 2.0 Stereo DAC\n-> Lenovo A200 Speakers"]
-        I2S --> DAC
-    end
-
-    SRV <-->|"CRC-16 Binary Frames"| UART
-    CDC --> I2S
-    I2S -.->|"2-FF pace toggle"| DECKS
-```
-
-</details>
 
 ---
 
@@ -112,53 +58,6 @@ flowchart TB
 | Digital recording error (`16-bit Q1.15`) | **0 LSB** max error (`hw_crc32 == ref_crc32`) | Hardware measurement (80,763 & 103,703 frames, Milestone 3) |
 | Continuous DSP stress duration (Phase 3C top) | **600.143 s** (28,800,000 frames, 0 missed ticks) | Hardware measurement (Phase 3C autonomous stress bitstream) |
 | Master regression suite (`run_all_regressions.ps1`) | **13 / 13 gates passed** (225.46 s total) | RTL simulation (10/10) + Hardware HIL (3/3) |
-
-<details>
-<summary>FPGA Resource Utilization (GW2AR-LV18QN88C8/I7)</summary>
-
-Post-place-and-route utilization from the Milestone 3 Gowin implementation report (`tangdeck_phase5_6_72m.rpt.txt`):
-
-| Resource | Used | Available | Utilization |
-| :--- | :---: | :---: | :---: |
-| Logic (11,529 LUT + 3,881 ALU + 43 SSRAM) | 15,668 | 20,736 | **76%** |
-| Flip-flops (8,097 logic FF + 82 I/O FF, 0 latches) | 8,179 | 15,915 | **52%** |
-| Block SRAM (4 SP, 1 SPX9, 15 SDPB, 7 pROM) | 27 | 46 | **59%** |
-| DSP resources (2 PADD18, 7 MULT18, 1 MULT36, 9 MULTALU36) | 14.5 | 24 | **61%** |
-| PLLs (`rPLL #1` sys/SDRAM, `rPLL #2` I2S) | 2 | 2 | **100%** |
-
-Configurable Logic Slices (CLS) sit at 9,105 / 10,368 (88%), and 14 / 66 I/O ports (22%) are used. Although the DSP pipeline uses 23.1% of its 1,500-cycle compute budget per frame, physical utilization (76% logic, 88% CLS, 100% rPLLs) limits placement, routing, and clocking headroom for arbitrary new blocks.
-
-</details>
-
-<details>
-<summary>Verification Strategy &amp; Exactness Scope</summary>
-
-1. **C++20 Golden Reference (`tangdeck_ref`):** Exact fixed-point `Q1.15` / `Q1.23` / `Q10.38` arithmetic, Round-to-Nearest-Even (RNE), error-feedback noise shaping, and saturation (`-Wall -Wextra -Wpedantic -Werror`).
-2. **SystemVerilog RTL & Co-Simulation:** 27 RTL modules (`0` Verilator `-Wall` warnings) verified against `tangdeck_ref` across six automated Verilator 5.054 testbenches.
-3. **STA & Hardware-in-the-Loop (`COM9`):** Gowin timing closure (`0.000 ns` TNS) followed by Python `pytest` HIL suites over UART.
-4. **Event Logging & Deterministic Replay:** `hw_event_logger` (1024 × 128-bit BSRAM) timestamps every live control change by sample frame index inside `clk_sys`; `mix_recorder` captures the 16-bit output in SDRAM, and `tangdeck_ref_cli replay-session` reproduces the mix for sample-by-sample and CRC-32 comparison.
-
-| Verification Path / Scope | Sample Format | Exactness Verified | Scope & Notes |
-| :--- | :---: | :---: | :--- |
-| SDRAM mix recording (`mix_recorder`) | 16-bit Q1.15 | **0 LSB** (`[MEASURED]` & `[SIMULATED]`) | Verified on hardware (80,763 & 103,703 frames) and Verilator |
-| Philips I2S serial frame (`i2s_tx_24bit`) | 24-bit Q1.23 | **0 LSB** (`[SIMULATED]`) | Bit-exact 575-frame Verilator capture; analog DAC output pending |
-| Hardware 256-pt FFT (`fft256_spectrum`) | 32 log bands | **0–1 LSB** (`[MEASURED]` & `[SIMULATED]`) | Validated against `numpy.fft` (`221 == 221` at 4 kHz band) |
-| Synchronized I2S pacing (`audio_pace_mode=1`) | ~48.026 kHz | 0 FIFO underruns / overflows (`[MEASURED]`) | 3.0 s hardware run & 2.0 s Studio session (vs 48.000 kHz `audio_pace_mode=0`) |
-
-- **"0 LSB error"** means every 16-bit PCM integer (`-32768..+32767`) in the FPGA SDRAM recording matches the C++20 replay output with `max_abs_err = 0`.
-- **Compute time vs. audio latency:** 347 cycles (4.82 µs) covers DSP computation only; full end-to-end audio latency also includes the 16-entry async CDC FIFO, one 20.8 µs I2S frame period, and external DAC filter delay (not yet measured acoustically).
-
-</details>
-
-<details>
-<summary>Phase-by-Phase Test Conditions</summary>
-
-- **Milestone 3 Final Bitstream (`tangdeck_phase5_6_72m.fs`):** Verified via `test_phase5_6_hw.py` (80,763 overdriven frames, `crc=0xAA59C843`, 0 LSB error; 3.0 s `audio_pace_mode=1` run with 0 CDC errors) and `test_phase7_studio.py --live-hw` (103,703 frames, 37 events, `crc=0x096A38E9`, 0 LSB error, 27.88 Hz WebSocket telemetry).
-- **Phase 4A SDRAM (`tangdeck_phase4a_sdram_top.sv`):** Swept `rPLL #1 CLKOUTP` phases; `135.0°` centered the `[112.5°, 157.5°]` passing window (±22.5° margin) with 0 errors across 106,909,437 words during 5.0 s 4-port stress and 2.0 s full retention soak.
-- **Phase 3C Stress Soak (`tangdeck_phase3c_stress_top.sv`):** Executed prior to SDRAM/I2S integration (`Fmax = 82.145 MHz`, `WNS = +1.715 ns`, `[242, 254]` cyc latency); processed 28,800,000 consecutive 48 kHz frames with 0 missed deadlines.
-- **Phase 4 Musical Session (`tangdeck_phase4_top.sv`):** 564,107 frames (11.752 s), 47 logged events, 0 LSB error (`crc=0x919832D2`), 119.28 KiB/s WAV upload (0 retries).
-
-</details>
 
 ---
 
@@ -201,95 +100,6 @@ Configurable Logic Slices (CLS) sit at 9,105 / 10,368 (88%), and 14 / 66 I/O por
     </td>
   </tr>
 </table>
-
----
-
-## Quick Start
-
-Hardware-free Studio preview (software mock mode, Windows 11 dev setup; not yet tested on a fresh OS install):
-
-```powershell
-git clone https://github.com/AbderrahmaneErraqabi/TangDeck.git
-cd TangDeck
-python -m venv host\python\.venv
-host\python\.venv\Scripts\pip.exe install -r host\python\requirements.txt
-powershell -EP Bypass -File scripts\launch_tangdeck_studio.ps1 -Mock
-```
-
-Open `http://127.0.0.1:8765` in a browser (`MOCK` telemetry mode).
-
-<details>
-<summary>Offline Verification &amp; Physical FPGA Execution</summary>
-
-**Offline Simulation & Regression Suite** (requires VS Build Tools + LLVM Clang + Ninja, MSYS2 UCRT64 `verilator` 5.054 + `g++`, and Node.js):
-
-```powershell
-powershell -EP Bypass -File scripts\run_all_regressions.ps1
-```
-
-**Physical FPGA Execution on Sipeed Tang Nano 20K** (requires Gowin EDA V1.9.11.03 and USB connection on `COM9`; all scripts enforce volatile SRAM programming `--operation_index 2` with zero SPI Flash writes):
-
-```powershell
-# Build Milestone 3 bitstream (outputs to artifacts/gowin_phase5_6_72m/)
-powershell -EP Bypass -File scripts\build_gowin.ps1 -Phase 5_6
-
-# Program volatile SRAM only and launch Live Studio
-powershell -EP Bypass -File scripts\launch_tangdeck_studio.ps1 -ProgramSram -Port COM9
-
-# Full 13-gate offline + physical COM9 hardware regression suite
-powershell -EP Bypass -File scripts\run_all_regressions.ps1 -IncludeHardware -Port COM9
-```
-
-</details>
-
----
-
-## Documentation
-
-<details>
-<summary>Engineering Reports &amp; Hardware Guides</summary>
-
-**Primary Documents**
-- [TangDeck Final Engineering Report (Phases 0–7)](docs/reports/TANGDECK_FINAL_ENGINEERING_REPORT.md)
-- [PCM5102MK 2.0 I2S Hardware Wiring Guide](docs/guides/DAY1_PCM5102_SPEAKER_BRINGUP.md)
-
-**Architecture & Hardware Notes**
-- [Fixed-Point Specification](docs/architecture/fixed_point_spec.md)
-- [UART Protocol v1](docs/architecture/uart_protocol_v1.md)
-- [SDRAM Controller Evaluation](docs/architecture/sdram_controller_evaluation.md)
-- [Varispeed Interpolation Analysis](docs/architecture/varispeed_interpolation_analysis.md)
-- [Tang Nano 20K Pinout](docs/hardware/tang_nano_20k_pinout.md)
-- [Board Revision Check](docs/hardware/BOARD_REVISION_CHECK.md)
-- [Clocking & Extensibility](docs/hardware/CLOCKING_AND_EXTENSIBILITY.md)
-
-**Phase Engineering Reports**
-- [Phase 0 — Clocking, UART & Virtual Loopback](docs/reports/PHASE0_REPORT.md)
-- [Phase 2 — Physical FPGA Stereo Mixing (`0-LSB`)](docs/reports/PHASE2_REPORT.md)
-- [Phase 3A — BL616 USB-UART Streaming Ceiling Investigation](docs/reports/PHASE3A_USB_STREAMING_REPORT.md)
-- [Phase 3B — 3-Band Isolator EQ & Resonant Filter](docs/reports/PHASE3B_REPORT.md)
-- [Phase 3C — 72 MHz Timing Hardening & 28.8M-Frame Stress Soak](docs/reports/PHASE3C_TIMING_AND_STRESS_REPORT.md)
-- [Phase 4A — 8 MiB Embedded SDRAM & `CLKOUTP` Calibration](docs/reports/PHASE4A_SDRAM_REPORT.md)
-- [Phase 4 — Dual-Deck Varispeed DJ Engine & Live `0-LSB` Verification](docs/reports/PHASE4_DUAL_DECK_DJ_REPORT.md)
-- [Phase 5 & 6 — 24-Bit I2S DAC, Soft-Limiter, VU & 256-pt FFT](docs/reports/PHASE5_6_I2S_DSP_FFT_REPORT.md)
-- [Phase 7 — TangDeck Web View DJ Studio](docs/reports/PHASE7_WEB_STUDIO_REPORT.md)
-- [Security Audit — OSS CAD Suite Quarantine Record](docs/reports/SECURITY_AUDIT_OSS_CAD.md)
-
-</details>
-
-<details>
-<summary>Repository Structure</summary>
-
-```text
-rtl/          - SystemVerilog RTL (audio I2S/CDC, DSP pipeline, SDRAM arbiter, UART/proto, top)
-constraints/  - Gowin physical (.cst) and timing (.sdc) constraints
-ref_model/    - C++20 bit-exact golden reference library, Catch/CTest suite, and CLI
-sim/          - Verilator 5.054 C++ testbenches, behavioral SDRAM model, SV wrappers
-host/python/  - FastAPI/WS Studio backend & UI (studio/), requirements.txt, pytest HIL suites
-scripts/      - Gowin build, volatile SRAM programming, Verilator, & regression runners
-docs/         - Architecture specs, SVG/screenshot assets, wiring guide, and phase reports
-```
-
-</details>
 
 ---
 
