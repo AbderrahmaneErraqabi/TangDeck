@@ -49,8 +49,8 @@ TangDeck is a real-time, dual-deck DJ console built on a single **Sipeed Tang Na
 ## System Architecture
 
 <p align="center">
-  <a href="docs/assets/tangdeck_architecture.svg">
-    <img src="docs/assets/tangdeck_architecture.svg" alt="TangDeck System Architecture Overview" width="960" />
+  <a href="tangdeck_architecture.svg">
+    <img src="tangdeck_architecture.svg" alt="TangDeck System Architecture Overview" width="960" />
   </a>
 </p>
 
